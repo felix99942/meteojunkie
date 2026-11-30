@@ -86,6 +86,23 @@
   Cache holte jeder Lauf dieselben ~190 MB neu. Der Cron steht auf
   `30 * * * *`: die halbe Stunde, damit jeder D2-Lauf (fertig ~HH+1:20) zehn
   Minuten danach online ist. `continue-on-error` überall.
+  **Der Cron allein reicht NICHT — der Worker stösst den Deploy an**
+  (`worker/deployTrigger.ts`, Tests daneben, seit 2026-11-30). Gemessen am
+  29./30.11.: zwischen ~03 und ~10/11 UTC startete GitHub KEINEN geplanten
+  Lauf (stündlich plus vier Zusatztermine); der 00-UTC-Lauf lag um 07:34 UTC
+  komplett bei ECMWF (0,1° um 09:34), auf der Seite stand er erst um 12:23 —
+  dazu kam, dass ein Lauf erst NACH allen Ingests (~55 min) hochlud. Jetzt
+  prüft der Worker alle 10 min die letzte Datei des Laufs (dieselbe Regel wie
+  `run_complete`: +360 h bei 0,25°, +144 h sfc/pl bei 0,1°) gegen `runId` der
+  meta.json in R2 und löst bei Rückstand `workflow_dispatch` aus — der startet
+  sofort. Gemerkt wird in R2 `trigger/deploy.json` (kein öffentlicher Pfad):
+  derselbe Rückstand erst nach 75 min erneut, höchstens dreimal, ein NEUER
+  (0,1° kommt ~2 h nach 0,25°) sofort. Braucht das Worker-Secret
+  `GITHUB_DISPATCH_TOKEN` (fine-grained, nur dieses Repo, „Actions: Read and
+  write"), ohne es tut das Modul nichts. Und ECMWF geht im Workflow **gleich
+  nach seinem Ingest** nach R2 (`… sofort nach R2`), nicht erst am Ende — nur
+  bei Nicht-Push-Läufen, weil ein Push das Datenformat ändern kann und die
+  passende App erst am Ende hinausgeht. ICON hängt weiter am Cron.
   **Wertebilder statt Farbbilder**: je Pixel ein 16-Bit-Code in R (hoch) und
   G (tief), `wert = lo + (code − 1) · step`, 0 = kein Wert; `lo`/`step` je
   Größe für ALLE Modelle gleich (`nwp_common.VARIABLES`), damit die

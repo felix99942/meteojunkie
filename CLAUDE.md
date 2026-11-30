@@ -79,7 +79,9 @@ npm run preview   # gebautes dist/ servieren
   **Cron alle 5 Minuten** (`scheduled` in `worker/index.ts`,
   `triggers.crons` in `wrangler.jsonc`): eigene Radarbilder
   (`worker/radar.ts`, jedes Mal), MTG-Einzelblitze (`worker/flashes.ts`, jedes Mal) und Satelliten-Vorrat
-  (`worker/satellite.ts`, jedes zweite Mal) — beschrieben bei Radar bzw.
+  (`worker/satellite.ts`, jedes zweite Mal), im anderen Takt der
+  Deploy-Auslöser bei neuem ECMWF-Lauf (`worker/deployTrigger.ts`, Secret
+  `GITHUB_DISPATCH_TOKEN`, siehe Modellkarten) — beschrieben bei Radar bzw.
   Satellit. Lokal testen: `wrangler dev --test-scheduled`, dann
   `curl localhost:<port>/__scheduled?cron=*/5+*+*+*+*` (wartet, bis der
   Lauf durch ist; die R2-Ablage liegt im `--persist-to`-Verzeichnis).

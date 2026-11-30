@@ -15,6 +15,7 @@
 // das Projekt bekommt keine zweite Typwelt neben DOM/Node.
 
 import { authGate, type AuthEnv } from './auth'
+import { triggerDeploy, type DispatchEnv } from './deployTrigger'
 import { updateFlashes, type EumetsatCreds } from './flashes'
 import { updateOpera } from './opera'
 import { updateVerifyArchive } from './verifyArchive'
@@ -25,7 +26,7 @@ import { satelliteTile } from './satTiles'
 import { updateTawes } from './tawes'
 import type { R2BucketLike } from './r2'
 
-interface Env extends AuthEnv, EumetsatCreds {
+interface Env extends AuthEnv, EumetsatCreds, DispatchEnv {
   ASSETS: { fetch(req: Request): Promise<Response> }
   DATA: R2BucketLike
 }
@@ -151,6 +152,10 @@ export default {
     // ~70 ms CPU je Termin, entpackt wird nur der Alpenausschnitt
     const jobs: Promise<string>[] = [updateRadar(env.DATA), updateOpera(env.DATA)]
     if (minute % 10 < 5) jobs.push(mirrorSatellite(env.DATA))
+    // Neuer ECMWF-Lauf → Deploy anstossen (worker/deployTrigger.ts): GitHub lässt
+    // geplante Läufe stundenlang aus. Im anderen 5-Minuten-Takt als der Satellit,
+    // alle 10 min reicht — ein Deploy braucht ohnehin ~25 min bis zu den Karten
+    else jobs.push(triggerDeploy(env.DATA, env))
     // MTG-Einzelblitze: jedes Mal nachsehen — die Datei kommt ~2¾ min nach
     // ihrem 10-Minuten-Fenster, ein fester Takt verlöre sonst bis zu 5 Minuten
     jobs.push(updateFlashes(env.DATA, env))

@@ -11,6 +11,8 @@
 # frischt den heutigen Tag des Klimamonitors Deutschland auf (10-Minuten-Werte
 # des DWD), die MOS-Vorhersage (DWD MOSMIX rechnet ~4×/Tag), die Radiosonden (DWD)
 # und die Modellkarten (ECMWF 2 Läufe/Tag, ICON-EU 4, ICON-D2 8).
+# Neue ECMWF-Läufe stösst zusätzlich der Worker per workflow_dispatch an
+# (worker/deployTrigger.ts) — GitHub lässt geplante Läufe stundenlang aus.
 # Die Daten werden im Build-Schritt erzeugt (nicht versioniert) und mit deployt.
 name: Deploy web version to Cloudflare
 
@@ -205,6 +207,19 @@ jobs:
           path: .cache/sondes
           key: sondes-bufr-v1-${{ steps.sondeblock.outputs.b }}
 
+      # rclone (für scripts/upload-data.sh) VOR den Ingests, damit ECMWF gleich nach
+      # seinem Ingest hochgehen kann. Feste Version mit Prüfsumme statt aus apt: ohne
+      # `apt-get update` fand der Runner das Paket nicht (erster Lauf 2026-10-28
+      # scheiterte genau hier), und so ist der Stand fest
+      - name: rclone installieren
+        run: |
+          V=v1.75.2
+          curl -fsSL -o /tmp/rclone.zip "https://downloads.rclone.org/$V/rclone-$V-linux-amd64.zip"
+          echo "349ac8fba6ff65d6247043f1750cdcb518ec5d500ef91463a10d37c0ccdf3702  /tmp/rclone.zip" | sha256sum -c -
+          unzip -qj /tmp/rclone.zip "*/rclone" -d /tmp/rclone-bin
+          echo /tmp/rclone-bin >> "$GITHUB_PATH"
+          /tmp/rclone-bin/rclone version | head -1
+
       # ECMWF über den Actions-Cache JE LAUF: der Lauf wechselt nur zweimal am
       # Tag, der Cron läuft alle 3 h, und ein Lauf kostet ~7,5 min (das Netz
       # von ECMWF ist der Engpass, nicht die Rechnung). Erst die Kennung des
@@ -240,6 +255,20 @@ jobs:
         with:
           path: public/nwp/ecmwf-ifs
           key: nwp-ecmwf-ifs-v10-${{ steps.ecmwf.outputs.run }}
+
+      # SOFORT nach R2, nicht erst am Ende des Laufs: danach folgen noch ICON, C-LAEF
+      # und der Querschnitt (~35 min), und die Karten zeigten so lange den alten Lauf.
+      # Nicht bei einem Push: der kann das Datenformat ändern, und die neue App geht
+      # erst am Ende hinaus. Scheitert es, holt der Upload am Ende es nach.
+      - name: ECMWF-Felder sofort nach R2
+        if: github.event_name != 'push' && steps.ecmwf-ingest.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: scripts/upload-data.sh nwp/ecmwf-ifs
 
       # IFS 0,1° (Ausschnitte Europa + Südostasien bis +144 h) — dasselbe Muster wie 0,25°,
       # eigener Lauf (erscheint ~2 h später) und eigener Cache-Schlüssel. Je
@@ -277,6 +306,20 @@ jobs:
             public/nwp/ecmwf-hres
             public/nwp/ecmwf-hres-asia
           key: nwp-ecmwf-hres-v5-${{ steps.hres.outputs.run }}
+
+      # SOFORT nach R2, nicht erst am Ende des Laufs: danach folgen noch ICON, C-LAEF
+      # und der Querschnitt (~35 min), und die Karten zeigten so lange den alten Lauf.
+      # Nicht bei einem Push: der kann das Datenformat ändern, und die neue App geht
+      # erst am Ende hinaus. Scheitert es, holt der Upload am Ende es nach.
+      - name: ECMWF-0,1°-Felder sofort nach R2
+        if: github.event_name != 'push' && steps.hres-ingest.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: scripts/upload-data.sh nwp/ecmwf-hres nwp/ecmwf-hres-asia
 
       # ICON JE LAUF im Cache, seit der Cron stündlich läuft: D2 rechnet alle
       # 3 h, EU alle 6 h — ohne Cache holte jeder Lauf dieselben ~190 MB neu
@@ -459,15 +502,6 @@ jobs:
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          # rclone als feste Version mit Prüfsumme statt aus apt: ohne
-          # `apt-get update` fand der Runner das Paket nicht (erster Lauf
-          # 2026-10-28 scheiterte genau hier), und so ist der Stand fest
-          V=v1.75.2
-          curl -fsSL -o /tmp/rclone.zip "https://downloads.rclone.org/$V/rclone-$V-linux-amd64.zip"
-          echo "349ac8fba6ff65d6247043f1750cdcb518ec5d500ef91463a10d37c0ccdf3702  /tmp/rclone.zip" | sha256sum -c -
-          unzip -qj /tmp/rclone.zip "*/rclone" -d /tmp/rclone-bin
-          export PATH="/tmp/rclone-bin:$PATH"
-          rclone version | head -1
           dirs=()
           for m in ecmwf-ifs ecmwf-hres ecmwf-hres-asia icon-d2 icon-d2-section icon-eu arome-at; do
             [[ -f "public/nwp/$m/meta.json" ]] && dirs+=("nwp/$m")
