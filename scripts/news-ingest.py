@@ -624,7 +624,13 @@ def match_events(text: str, cats: list[str], events: list[dict], aliases: dict) 
             by_country.append(e['id'])
     if exact:
         return exact
-    return by_country if len(by_country) == 1 else []
+    if len(by_country) == 1:
+        return by_country
+    # Mehrdeutig über das Land: eine GDACS-Meldung ist ein GESCHEHENES Ereignis, über das ein
+    # Artikel berichtet — sie gewinnt gegen die Vorhersage (gemessen: „Rivers overflow in
+    # Peru" traf sonst Regen bei Cusco UND die Überschwemmung in Peru und blieb ohne Zuordnung)
+    reported = [i for i in by_country if i.startswith('gdacs-')]
+    return reported if len(reported) == 1 else []
 
 
 def articles(events: list[dict], aliases: dict, now: datetime) -> tuple[list[dict], int]:
