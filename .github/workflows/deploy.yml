@@ -256,6 +256,17 @@ jobs:
           path: public/nwp/ecmwf-ifs
           key: nwp-ecmwf-ifs-v10-${{ steps.ecmwf.outputs.run }}
 
+      # Wetternews (scripts/news-ingest.py): Extreme aus den eben erzeugten bzw. aus dem
+      # Cache geholten IFS-Feldern plus GDACS-Meldungen → public/news/events.json. JEDEN
+      # Lauf, nicht nur bei neuem Modelllauf — die GDACS-Meldungen ändern sich dazwischen.
+      # Gemessen ~5 s Rechnung; GDACS antwortet mal in 1 s, mal in einer Minute.
+      - name: Wetternews erzeugen
+        id: news
+        if: steps.ecmwf-cache.outputs.cache-hit == 'true' || steps.ecmwf-ingest.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 8
+        run: python3 -u scripts/news-ingest.py
+
       # SOFORT nach R2, nicht erst am Ende des Laufs: danach folgen noch ICON, C-LAEF
       # und der Querschnitt (~35 min), und die Karten zeigten so lange den alten Lauf.
       # Nicht bei einem Push: der kann das Datenformat ändern, und die neue App geht
@@ -268,7 +279,7 @@ jobs:
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: scripts/upload-data.sh nwp/ecmwf-ifs
+        run: scripts/upload-data.sh nwp/ecmwf-ifs $([[ "${{ steps.news.outcome }}" == success ]] && echo news)
 
       # IFS 0,1° (Ausschnitte Europa + Südostasien bis +144 h) — dasselbe Muster wie 0,25°,
       # eigener Lauf (erscheint ~2 h später) und eigener Cache-Schlüssel. Je
@@ -511,6 +522,7 @@ jobs:
           # holt aber einen früher gescheiterten Upload nach
           [[ "${{ steps.mos.outcome }}" == success || "${{ steps.moscache.outputs.cache-hit }}" == true ]] && dirs+=(mos/forecast)
           [[ "${{ steps.sondes.outcome }}" == success ]] && dirs+=(sondes)
+          [[ "${{ steps.news.outcome }}" == success ]] && dirs+=(news)
           # Punktwerte für die Verifikation (C-LAEF): nur KOPIEREN — in R2
           # sammeln sich die Läufe, bis der Worker sie ins Archiv übernimmt
           [[ -d public/verify/points/arome-at ]] && dirs+=(--copy verify/points/arome-at)

@@ -44,7 +44,7 @@ const R3D_CRON = '2-59/5 * * * *'
 const TAWES_CRON = '7-59/10 * * * *'
 
 /** Pfade, die aus R2 kommen — alles andere ist die App selbst. */
-const DATA_PREFIXES = ['nwp/', 'de/', 'mos/forecast/', 'sondes/', 'sat/', 'radar/', 'topo/', 'tawes/', 'verify/']
+const DATA_PREFIXES = ['nwp/', 'de/', 'mos/forecast/', 'sondes/', 'sat/', 'radar/', 'topo/', 'tawes/', 'verify/', 'news/']
 
 // Ein Modelllauf liegt unter seiner Kennung und ändert sich nie mehr
 // (nwp/<modell>/<lauf>/<größe>/<schritt>.webp, Lauf = 10 Ziffern).

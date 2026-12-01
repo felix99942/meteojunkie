@@ -35,6 +35,7 @@ public/sondes/
 # Modellkarten (ECMWF IFS, ICON-EU, ICON-D2): Wertebilder, im Deploy erzeugt
 # (scripts/ecmwf-ingest.py, scripts/icon-ingest.py), zusammen ~350 MB
 public/nwp/
+public/news/
 
 # Klimamonitor Deutschland: im Deploy erzeugt (scripts/de-ingest-climate.mjs),
 # dazu der Cache der historischen DWD-Archive (~400 MB)

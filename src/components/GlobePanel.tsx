@@ -89,6 +89,10 @@ import {
   type GlobeViewId,
 } from '../config/globe'
 import { globalKeyAllowed } from '../lib/globalKeys'
+import { loadNews } from '../api/newsData'
+import { peakMs, type NewsDoc, type NewsEvent } from '../config/news'
+import { WeatherNewsPanel } from './WeatherNews'
+import { useNewsMarkers } from './useNewsMarkers'
 
 const FIELD_SOURCE = 'globe-field'
 const FIELD_LAYER = 'globe-field'
@@ -234,6 +238,13 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
   const [wind3dOn, setWind3dOn] = useState(true)
   const [wind3dMeta, setWind3dMeta] = useState<Wind3dMeta | null>(null)
   const wind3dRef = useRef<Wind3dLayer | null>(null)
+  // --- Wetternews (components/WeatherNews.tsx, scripts/news-ingest.py) ---
+  const [newsOpen, setNewsOpen] = useState(false)
+  const [news, setNews] = useState<NewsDoc | null>(null)
+  const [newsError, setNewsError] = useState<string | null>(null)
+  const [newsSel, setNewsSel] = useState<string | null>(null)
+  // Ziel eines Flugs zum gewählten Ereignis — ausgeführt NACH dem Ansichtswechsel (s. u.)
+  const [flyTarget, setFlyTarget] = useState<{ lon: number; lat: number } | null>(null)
   const showRose = relief && !reliefLoading
   // Auf dem Relief keine Isolinien (auf Wunsch)
   const shownContours = useMemo(() => (relief ? [] : contoursFor(varId, regional)), [varId, regional, relief])
@@ -378,6 +389,48 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
     if (view.bounds) map.fitBounds(view.bounds, { padding: 16, duration: 0 })
     else map.jumpTo({ center: [11, 38], zoom: 2 })
   }, [mapReady, view])
+
+  // Wetternews: beim ersten Öffnen laden (eine kleine Datei; danach bleibt der Stand der Sitzung)
+  useEffect(() => {
+    if (!newsOpen || news) return
+    let cancelled = false
+    setNewsError(null)
+    loadNews()
+      .then((d) => !cancelled && setNews(d))
+      .catch((e: unknown) => !cancelled && setNewsError(e instanceof Error ? e.message : String(e)))
+    return () => {
+      cancelled = true
+    }
+  }, [newsOpen, news])
+
+  // Gewähltes Ereignis: auf den Globus (die flachen Ansichten zeigen nur ihren Ausschnitt),
+  // IFS 0,25° (das einzige globale Modell), die passende Größe und der Termin des Spitzenwerts
+  const selectNews = useCallback(
+    (e: NewsEvent) => {
+      setNewsSel(e.id)
+      if (viewId !== 'globe') setViewId('globe')
+      setModelId('ecmwf-ifs')
+      if (e.layer) setVarId(e.layer)
+      const t = peakMs(e)
+      if (t != null) {
+        setPlaying(false)
+        setTargetMs(t)
+      }
+      setFlyTarget({ lon: e.lon, lat: e.lat })
+    },
+    [viewId],
+  )
+
+  // Steht NACH dem Ansichts-Effekt: wechselt die Ansicht im selben Zug, springt die Karte
+  // zuerst auf deren Ausgangslage und fliegt dann zum Ereignis — nicht umgekehrt
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapReady || !flyTarget) return
+    map.flyTo({ center: [flyTarget.lon, flyTarget.lat], zoom: Math.max(map.getZoom(), 3.6), duration: 1800, essential: true })
+    setFlyTarget(null)
+  }, [flyTarget, mapReady])
+
+  useNewsMarkers(mapReady && newsOpen ? mapRef.current : null, news?.events ?? null, newsSel, selectNews)
 
   // Hintergrund: Landflächen, Weltküsten und Staatsgrenzen; Bundesländer/Kantone nur in
   // den flachen Ansichten (auf der Kugel wären sie bei Zoom 2 nur ein Fleck)
@@ -1122,6 +1175,15 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
             {freshness === 'spent' && <span className="globe-warn"> ⚠ Stand verbraucht</span>}
           </span>
         )}
+        <button
+          type="button"
+          className={`news-toggle${newsOpen ? ' is-active' : ''}`}
+          aria-pressed={newsOpen}
+          onClick={() => setNewsOpen((o) => !o)}
+          title="Aktuelle Extremereignisse weltweit: Vorhersage-Extreme aus dem ECMWF-Lauf und Meldungen des Katastrophenwarnsystems GDACS"
+        >
+          Wetternews{news ? ` · ${news.events.length}` : ''}
+        </button>
       </div>
 
       <div
@@ -1135,6 +1197,15 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
           </>
         )}
         <div className="radar-container" ref={containerRef} />
+        {newsOpen && (
+          <WeatherNewsPanel
+            doc={news}
+            error={newsError}
+            selectedId={newsSel}
+            onSelect={selectNews}
+            onClose={() => setNewsOpen(false)}
+          />
+        )}
         {(metaError || fieldError) && (
           <div className="globe-msg">
             {metaError
@@ -1390,6 +1461,19 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
       </div>
 
       <span className="attribution radar-attribution">
+        {newsOpen && (
+          <>
+            Wetternews:{' '}
+            <a href="https://www.gdacs.org/" target="_blank" rel="noreferrer">
+              GDACS
+            </a>{' '}
+            (UN/Europäische Kommission), Orte{' '}
+            <a href="https://www.naturalearthdata.com/" target="_blank" rel="noreferrer">
+              Natural Earth
+            </a>
+            .{' '}
+          </>
+        )}
         Datenquelle:{' '}
         {model.provider === 'ECMWF' ? (
           <>

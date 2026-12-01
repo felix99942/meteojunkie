@@ -840,3 +840,48 @@ Panel: im Vollbild will man weiter blättern. F ohne Modifikator (Strg+F bleibt 
 gesperrt in Eingabefeldern und Auswahllisten über `globalKeyAllowed`. Der Zeitregler hat dort
 nur 180 px Grundbreite (statt 260), sonst brach die Leiste bei 1500 px um und der Knopf landete
 in einer eigenen Zeile.
+
+## Wetternews (seit 2026-12-01)
+
+- **Knopf „Wetternews" in der Leiste der Globusansicht** (`components/WeatherNews.tsx`,
+  Marker `components/useNewsMarkers.ts`, Kern `config/news.ts` mit Tests, Daten
+  `scripts/news-ingest.py` → `public/news/events.json` → R2 `news/`). Angeregt von
+  headlines.aimsir.org; dort schreibt ein Sprachmodell die Texte und ERA5 ordnet ein —
+  hier bewusst (auf Wunsch) **regelbasierte deutsche Texte** und **feste Schwellen**,
+  ERA5 ist der zweite Schritt.
+- **Zwei Quellen**: (1) Extreme im ECMWF-IFS-0,25°-Lauf, gelesen aus den FERTIGEN
+  Wertebildern (`<lauf>/<größe>/<schritt>.webp`), nicht im Ingest — so geht es auch
+  beim Cache-Treffer. Je UTC-Tag der nächsten 5 Tage (angebrochene Tage ab 12 h):
+  Regen 24 h ≥ 100/150/250 mm, Neuschnee ≥ 40/70/100 cm, Böen ≥ 110/130/150 km/h,
+  Tmax ≥ 40/44/48 °C, Tmin ≤ −40/−45/−50 °C, Kerndruck ≤ 960/950/940 hPa (Stufen
+  1–3). Je Art und Tag höchstens 10 Maxima mit ≥ 700 km Abstand, Folgetage desselben
+  Ereignisses zusammengefasst (Tiefs bis 1800 km Zugweg), insgesamt höchstens 30.
+  (2) GDACS (gdacs.org, CORS offen, aber serverseitig geholt — kein Fremdabruf durch
+  Besucher): Wirbelstürme, Überschwemmungen, Dürren, Waldbrände der letzten 14 Tage;
+  grüne Dürren/Brände (Alltag) weggelassen. **GDACS antwortet mal in 1 s, mal in
+  63 s** (gemessen, dieselbe Anfrage) — Frist 120 s plus ein zweiter Versuch; scheitert
+  es, steht die Vorhersage trotzdem da und die Liste sagt es. `iso3` nennt nur das
+  ERSTE Land, die ganze Liste steht in `affectedcountries`.
+- **Filter, gemessen am Lauf 2026-11-21 12 UTC**: ohne sie war die Liste voller
+  Südpolarmeer-Tiefs und Antarktisstationen. Nichts südlich 60° S; Land-Ereignisse nur
+  mit einem Ort im Umkreis von 300 km (Natural-Earth-Orte, kein Inlandeis, keine
+  Wüstenmitte); Sturm auf See nur bis 150 km vor einem Ort; Tiefs nur bis 1000 km vor
+  einer Stadt ≥ 100.000 Einwohner. **Landmaske aus Natural Earth**
+  (`scripts/data/news-land.png`, 1:50m auf das 0,25°-Gitter gerastert), NICHT aus dem
+  Wellenmodell: das hat unter Meereis keinen Wert, Meereis zählte als Land, und es gab
+  „Neuschnee im Nordpolarmeer".
+- **Orte**: nächster Ort ≤ 250 km, größere Städte mit Bonus (bis 120 km), sonst
+  „Landesinneres (Land)" an Land bzw. grobe Meeresnamen „… vor Land". Ländernamen
+  deutsch (`NAME_DE`), Ortsnamen nur in Landessprache (Natural Earth führt keine
+  Exonyme). Liste und Maske neu: `python3 scripts/build-news-places.py`.
+- **Klick auf Eintrag oder Marker**: Globusansicht, IFS 0,25°, passende Größe,
+  Termin des Spitzenwerts, Flug zum Ort. Der Flug steht als Effekt NACH dem
+  Ansichts-Effekt — beim Wechsel aus Europa/Alpen setzte der sonst die Ausgangslage
+  über den Flug. **Die Karte hat keine 24-h-Summe**: bei Regen/Schnee zeigt sie die
+  Summe seit Laufbeginn bis Tagesende (enthält die Tagesmenge); der gewählte Eintrag
+  sagt das (`mapNote`).
+- **Im Deploy** jeden Lauf nach dem ECMWF-Schritt (auch beim Cache-Treffer, wegen
+  GDACS), hochgeladen mit dem frühen ECMWF-Upload und im Upload am Ende.
+- **Offen**: Einordnung gegen ERA5 (Anomalie/Rang je Datum; braucht CDS-Konto und
+  eine Vorberechnung). Ohne sie ist „extrem" absolut — Kälte in Jakutien im Januar
+  ist dort normal.
