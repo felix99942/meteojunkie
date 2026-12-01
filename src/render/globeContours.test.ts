@@ -212,11 +212,12 @@ describe('Wolkenschichten', () => {
     expect(cloudSmoothRadius(0.02)).toBe(1)
   })
 
-  it('dünne Schichten bleiben durchscheinend, erst hohe Achtel decken', () => {
+  it('dünne Schichten bleiben durchscheinend, auch 8/8 deckt nie ganz', () => {
     expect(CLOUD_OCTA_ALPHA[0]).toBeLessThan(0.2) // 1/8
-    expect(CLOUD_OCTA_ALPHA[3]).toBeGreaterThan(0.3) // 4/8 ~39 %
-    expect(CLOUD_OCTA_ALPHA[3]).toBeLessThan(0.5)
-    expect(CLOUD_OCTA_ALPHA[7]).toBeGreaterThan(0.9) // 8/8
+    expect(CLOUD_OCTA_ALPHA[3]).toBeGreaterThan(0.3) // 4/8 ~35 %
+    expect(CLOUD_OCTA_ALPHA[3]).toBeLessThan(0.45)
+    expect(CLOUD_OCTA_ALPHA[7]).toBeGreaterThan(0.7) // 8/8 78 %
+    expect(CLOUD_OCTA_ALPHA[7]).toBeLessThan(0.85) // darunter bleibt die Karte sichtbar
     for (let i = 1; i < 8; i++) expect(CLOUD_OCTA_ALPHA[i]).toBeGreaterThan(CLOUD_OCTA_ALPHA[i - 1])
   })
 
@@ -235,19 +236,21 @@ describe('Wolkenschichten', () => {
     expect(a5).toBeLessThan(a10)
   })
 
-  it('macht die Stärke sichtbar: 6/8 ist deutlich heller als 3/8', () => {
-    const lum = ([r, g, b]: number[]) => 0.2126 * r + 0.7152 * g + 0.0722 * b
+  it('macht die Stärke sichtbar: 6/8 ist auf der dunklen Karte deutlich heller als 3/8', () => {
+    // sichtbare Helligkeit über Schwarz = Farbe × Deckkraft
+    const lum = ([r, g, b, a]: number[]) => (0.2126 * r + 0.7152 * g + 0.0722 * b) * (a / 255)
     const p3 = pixel(fill(40, 0, 0)) // mittel 3/8
     const p6 = pixel(fill(75, 0, 0)) // mittel 6/8
     expect(lum(p6)).toBeGreaterThan(lum(p3) * 1.5)
-    // und bleibt rot
-    expect(p6[0]).toBeGreaterThan(p6[1])
-    expect(p6[0]).toBeGreaterThan(p6[2])
+    // und bleibt grün
+    expect(p6[1]).toBeGreaterThan(p6[0])
+    expect(p6[1]).toBeGreaterThan(p6[2])
   })
 
   it('stapelt halbtransparent: hoch liegt über mittel, deckt aber nicht voll', () => {
     const [r, g, , a] = pixel(fill(40, 100, 0))
-    expect(g).toBeGreaterThan(r)
+    expect(r).toBeGreaterThan(g) // hoch (rot/orange) obenauf
+    expect(g).toBeGreaterThan(100) // mittel (grün) scheint durch
     expect(a).toBeLessThan(255)
   })
 })

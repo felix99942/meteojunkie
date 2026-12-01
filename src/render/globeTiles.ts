@@ -244,26 +244,38 @@ function ramp(dark: Rgb, bright: Rgb): Rgb[] {
 }
 
 /**
- * Je Schicht EINE Farbe in acht Stufen, 1/8 … 8/8: dunkel und blass bis hell
- * und kräftig, immer im selben Farbton (hoch grün, mittel rot, tief blau).
+ * Je Schicht EINE Farbe in acht Stufen, 1/8 … 8/8: dunkler bis heller, immer im
+ * selben Farbton (hoch rot → orange, mittel grün, tief blau).
  * Nur die Deckkraft zu staffeln reichte nicht — auf der dunklen Karte sahen
- * 3/8 und 6/8 fast gleich „rot" aus, die Stärke der Schicht war nicht zu lesen
+ * 3/8 und 6/8 fast gleich aus, die Stärke der Schicht war nicht zu lesen
  * (Rückmeldung). Achtel, weil so Bedeckung gemeldet und gelesen wird.
+ * SATTE, MITTELHELLE Töne nach Vorlage des Nutzers (2026-12-01, Foto einer
+ * „EZ Wolken"-Karte): die früheren Pastelltöne (bis 150/255/160) deckten bei
+ * 8/8 die Karte wie eine helle Decke zu, und hoch über tief sah man nur noch hoch.
  */
 export const CLOUD_LAYER_RAMPS: Record<'high' | 'mid' | 'low', Rgb[]> = {
-  high: ramp([22, 70, 34], [150, 255, 160]),
-  mid: ramp([92, 24, 24], [255, 150, 140]),
-  low: ramp([24, 44, 104], [150, 185, 255]),
+  high: ramp([195, 62, 46], [245, 145, 60]),
+  mid: ramp([50, 140, 66], [115, 210, 105]),
+  low: ramp([40, 88, 205], [75, 140, 255]),
 }
 
 /**
- * Deckkraft je Achtel (1/8 … 8/8): ÜBERPROPORTIONAL steigend, erst hohe
- * Achtel decken (auf Wunsch, 2026-11-02) — 1/8 12 %, 4/8 ~39 %, 6/8 ~64 %,
- * 8/8 92 %.
- * Vorher linear von 50 % auf 88 %: schon eine dünne Schicht verdeckte die
- * darunter fast zur Hälfte, und die Karte sah bei wenig Bewölkung zugemalt aus.
+ * Deckkraft je Achtel (1/8 … 8/8): überproportional steigend, erst hohe Achtel
+ * decken — 1/8 10 %, 4/8 ~35 %, 8/8 78 %. Bewusst NIE ganz deckend
+ * (Vorlage 2026-12-01): auch unter einer geschlossenen Schicht bleiben
+ * Grenzen, Gelände und die Schicht darunter durchscheinend — hoch über tief
+ * mischt sich so zu einem bräunlichen Ton, statt tief auszulöschen.
+ * Vorher 12 … 92 %, davor linear 50 … 88 %.
  */
-export const CLOUD_OCTA_ALPHA = Array.from({ length: 8 }, (_, i) => 0.12 + 0.8 * (i / 7) ** 1.3)
+export const CLOUD_OCTA_ALPHA = Array.from({ length: 8 }, (_, i) => 0.1 + 0.68 * (i / 7) ** 1.2)
+
+/**
+ * Deckkraft-Faktor je Schicht: hohe Bewölkung ist ein durchscheinender
+ * Schleier (Zirrus), tiefe die dichte Decke. Ohne den Faktor überdeckte eine
+ * geschlossene hohe Schicht die tiefe darunter fast ganz; so mischt sie sich
+ * wie in der Vorlage zu Braun (8/8 hoch ~62 %, mittel ~70 %, tief 78 %).
+ */
+export const CLOUD_LAYER_ALPHA: Record<'high' | 'mid' | 'low', number> = { high: 0.8, mid: 0.9, low: 1 }
 
 /** Bedeckung in % → Achtel (0…8), wie in der Synop-Meldung gerundet. */
 export function toOcta(percent: number): number {
@@ -272,7 +284,7 @@ export function toOcta(percent: number): number {
 
 /**
  * Wolkenschichten → RGBA einer Kachel: jede Schicht eine eigene,
- * halbtransparente Fläche in IHREM Farbton, Helligkeit und Deckkraft nach
+ * halbtransparente Fläche in IHREM Farbton (hoch rot/orange, mittel grün, tief blau), Helligkeit und Deckkraft nach
  * Achteln (`CLOUD_LAYER_RAMPS`). Gestapelt wie von oben gesehen — tief unten,
  * hoch oben — und übereinander normal überblendet („source-over"). Eine
  * frühere Fassung mischte die Kanäle ADDITIV (hoch + mittel = gelb, alle drei
@@ -389,10 +401,10 @@ export function colorizeRgbTile(f: GlobeField, z: number, x: number, y: number, 
     fxs[px] = gx - i0
   }
   // Reihenfolge des Übermalens: tief → mittel → hoch; Kanal im Bild: R mittel, G hoch, B tief
-  const order: { ch: number; ramp: Rgb[] }[] = [
-    { ch: 2, ramp: CLOUD_LAYER_RAMPS.low },
-    { ch: 0, ramp: CLOUD_LAYER_RAMPS.mid },
-    { ch: 1, ramp: CLOUD_LAYER_RAMPS.high },
+  const order: { ch: number; ramp: Rgb[]; w: number }[] = [
+    { ch: 2, ramp: CLOUD_LAYER_RAMPS.low, w: CLOUD_LAYER_ALPHA.low },
+    { ch: 0, ramp: CLOUD_LAYER_RAMPS.mid, w: CLOUD_LAYER_ALPHA.mid },
+    { ch: 1, ramp: CLOUD_LAYER_RAMPS.high, w: CLOUD_LAYER_ALPHA.high },
   ]
   // Polrand wie in `colorizeTile`: eine Bedeckung je Schicht aus dem Ringmittel
   const ringCover = (side: 1 | -1): number[] => {
@@ -439,7 +451,7 @@ export function colorizeRgbTile(f: GlobeField, z: number, x: number, y: number, 
       let g = 0
       let b = 0
       let a = 0
-      for (const { ch, ramp } of order) {
+      for (const { ch, ramp, w } of order) {
         const cover = ring ? ring[ch] : rgb[a00 + ch] * w00 + rgb[a01 + ch] * w01 + rgb[a10 + ch] * w10 + rgb[a11 + ch] * w11
         const oct = cover / 12.5
         // weich ausblenden: 0 bei 0,3/8, voll ab 0,9/8
@@ -450,7 +462,7 @@ export function colorizeRgbTile(f: GlobeField, z: number, x: number, y: number, 
         const u = t - k
         const c0 = ramp[k]
         const c1 = ramp[k + 1]
-        const al = (CLOUD_OCTA_ALPHA[k] + (CLOUD_OCTA_ALPHA[k + 1] - CLOUD_OCTA_ALPHA[k]) * u) * fade
+        const al = (CLOUD_OCTA_ALPHA[k] + (CLOUD_OCTA_ALPHA[k + 1] - CLOUD_OCTA_ALPHA[k]) * u) * fade * w
         r = (c0[0] + (c1[0] - c0[0]) * u) * al + r * (1 - al)
         g = (c0[1] + (c1[1] - c0[1]) * u) * al + g * (1 - al)
         b = (c0[2] + (c1[2] - c0[2]) * u) * al + b * (1 - al)

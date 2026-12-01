@@ -408,12 +408,17 @@
   bezieht): EIN Bild je Schritt mit drei Kanälen in %
   (`encoding: 'rgb3'`, R = mittel, G = hoch, B = tief, 255 = kein Wert),
   angezeigt als DREI HALBTRANSPARENTE FLÄCHEN, je Schicht EIN Farbton (hoch
-  grün, mittel rot, tief blau), die STÄRKE in ACHTELN als Leiter von dunkel
-  und blass (1/8) bis hell und kräftig (8/8) (`CLOUD_LAYER_RAMPS`,
-  `CLOUD_OCTA_ALPHA` überproportional 0,12 … 0,92 — 1/8 12 %, 4/8 ~39 %,
-  6/8 ~64 %: dünne Schichten bleiben durchscheinend, erst hohe Achtel decken
-  (auf Wunsch; vorher linear 0,50 … 0,88), `toOcta` rundet wie die
-  Synop-Meldung). Geglättet seit demselben Tag NUR NOCH ICON-D2 (±1 Zelle,
+  rot → orange, mittel grün, tief blau), die STÄRKE in ACHTELN als Leiter von
+  dunkler zu heller (`CLOUD_LAYER_RAMPS`), Deckkraft `CLOUD_OCTA_ALPHA`
+  überproportional 0,10 … 0,78 (1/8 10 %, 4/8 ~35 %) mal einem Faktor je
+  Schicht `CLOUD_LAYER_ALPHA` (hoch 0,8, mittel 0,9, tief 1) — auch eine
+  geschlossene Schicht deckt NIE ganz, hoch über tief mischt sich zu Braun.
+  **Stand 2026-12-01 nach Fotovorlage des Nutzers** (eine „EZ Wolken"-Karte):
+  vorher Pastelltöne bis 92 % Deckkraft und hoch GRÜN / mittel ROT — die Karte
+  war bei 8/8 zugemalt, eine hohe Schicht löschte die tiefe darunter aus, und
+  die dunklen Enden der Leitern verschwanden auf der dunklen Karte (deshalb
+  beginnen die Leitern jetzt mittelhell). Davor linear 0,50 … 0,88 (`toOcta` rundet wie die
+  Synop-Meldung). Geglättet seit 2026-11-02 NUR NOCH ICON-D2 (±1 Zelle,
   `cloudSmoothRadius` ~2 km), alle gröberen Gitter gar nicht — die alte
   Untergrenze von einer Zelle hieß bei IFS 0,25° zwei Durchgänge à ±25 km,
   und wolkenfreie Täler/Becken in Österreich verschwanden (gemeldet;
