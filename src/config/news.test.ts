@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { levelLabel, mapNote, peakMs, splitNews, whenLabel, type NewsDoc, type NewsEvent } from './news'
+import { agoLabel, allNews, articlesByEvent, levelLabel, mapNote, peakMs, whenLabel, type NewsDoc, type NewsEvent } from './news'
 
 const base: NewsEvent = {
   id: 'x',
@@ -49,17 +49,13 @@ describe('levelLabel / peakMs / splitNews', () => {
     expect(peakMs(base)).toBe(Date.UTC(2026, 11, 3, 6))
     expect(peakMs({ ...base, valid: undefined })).toBeNull()
   })
-  it('trennt Vorhersage und Meldungen und behält die Reihenfolge', () => {
+  it('mischt beide Quellen nach Stufe und Stärke, GDACS darf fehlen', () => {
     const doc = {
-      events: [
-        { ...base, id: 'a', source: 'gdacs' },
-        { ...base, id: 'b' },
-        { ...base, id: 'c', source: 'gdacs' },
-      ],
-    } as NewsDoc
-    const s = splitNews(doc)
-    expect(s.forecast.map((e) => e.id)).toEqual(['b'])
-    expect(s.reports.map((e) => e.id)).toEqual(['a', 'c'])
+      forecast: { events: [{ ...base, id: 'f1', level: 1, score: 1.5 }, { ...base, id: 'f3', level: 3, score: 3 }] },
+      gdacs: { events: [{ ...base, id: 'g2', source: 'gdacs', level: 2, score: 2 }] },
+    } as unknown as NewsDoc
+    expect(allNews(doc).map((e) => e.id)).toEqual(['f3', 'g2', 'f1'])
+    expect(allNews({ ...doc, gdacs: null }).map((e) => e.id)).toEqual(['f3', 'f1'])
   })
 })
 
@@ -69,5 +65,25 @@ describe('mapNote', () => {
   })
   it('schweigt bei GDACS', () => {
     expect(mapNote({ ...base, source: 'gdacs' })).toBeNull()
+  })
+})
+
+describe('articlesByEvent / agoLabel', () => {
+  const art = (title: string, date: string, events: string[]) => ({ title, url: title, source: 'X', lang: 'de' as const, date, cats: [], events })
+  it('hängt Schlagzeilen an bekannte Ereignisse, neueste zuerst, und übergeht unbekannte Ids', () => {
+    const doc = {
+      forecast: { events: [{ ...base, id: 'a' }] },
+      gdacs: null,
+      articles: { articles: [art('alt', '2026-12-01T08:00Z', ['a']), art('neu', '2026-12-01T12:00Z', ['a', 'weg'])] },
+    } as unknown as NewsDoc
+    const m = articlesByEvent(doc)
+    expect(m.get('a')?.map((x) => x.title)).toEqual(['neu', 'alt'])
+    expect(m.has('weg')).toBe(false)
+  })
+  it('nennt das Alter in Minuten, Stunden oder Tagen', () => {
+    const now = Date.UTC(2026, 11, 1, 12)
+    expect(agoLabel('2026-12-01T11:20Z', now)).toBe('vor 40 min')
+    expect(agoLabel('2026-12-01T07:00Z', now)).toBe('vor 5 h')
+    expect(agoLabel('2026-11-28T12:00Z', now)).toBe('vor 3 Tagen')
   })
 })

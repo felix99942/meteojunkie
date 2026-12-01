@@ -279,7 +279,7 @@ jobs:
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: scripts/upload-data.sh nwp/ecmwf-ifs $([[ "${{ steps.news.outcome }}" == success ]] && echo news)
+        run: scripts/upload-data.sh nwp/ecmwf-ifs $([[ "${{ steps.news.outcome }}" == success ]] && echo --copy news)
 
       # IFS 0,1° (Ausschnitte Europa + Südostasien bis +144 h) — dasselbe Muster wie 0,25°,
       # eigener Lauf (erscheint ~2 h später) und eigener Cache-Schlüssel. Je
@@ -522,7 +522,8 @@ jobs:
           # holt aber einen früher gescheiterten Upload nach
           [[ "${{ steps.mos.outcome }}" == success || "${{ steps.moscache.outputs.cache-hit }}" == true ]] && dirs+=(mos/forecast)
           [[ "${{ steps.sondes.outcome }}" == success ]] && dirs+=(sondes)
-          [[ "${{ steps.news.outcome }}" == success ]] && dirs+=(news)
+          # Nur KOPIEREN: gdacs.json entsteht nur bei erreichbarem GDACS und soll in R2 stehen bleiben
+          [[ "${{ steps.news.outcome }}" == success ]] && dirs+=(--copy news)
           # Punktwerte für die Verifikation (C-LAEF): nur KOPIEREN — in R2
           # sammeln sich die Läufe, bis der Worker sie ins Archiv übernimmt
           [[ -d public/verify/points/arome-at ]] && dirs+=(--copy verify/points/arome-at)

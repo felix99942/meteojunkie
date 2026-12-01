@@ -36,11 +36,79 @@ export interface NewsEvent {
   detail?: string | null
 }
 
-export interface NewsDoc {
+/** news/forecast.json */
+export interface NewsForecastDoc {
   generated: string
   forecast: { model: string; runId: string; run: string; thresholds: Record<string, number[]> }
-  gdacs: { ok: boolean }
   events: NewsEvent[]
+}
+
+/** news/gdacs.json — nur bei erfolgreichem Abruf geschrieben, kann also älter sein */
+export interface NewsGdacsDoc {
+  generated: string
+  events: NewsEvent[]
+}
+
+/** Eine Schlagzeile aus einem RSS-Feed — nur Titel, Quelle, Zeit und Link */
+export interface NewsArticle {
+  title: string
+  url: string
+  source: string
+  lang: 'de' | 'en'
+  /** ISO UTC ohne Sekunden */
+  date: string
+  cats: string[]
+  /** Ids der Ereignisse, zu denen die Schlagzeile passt (Ort/Region, sonst eindeutiges Land) */
+  events: string[]
+}
+
+/** news/articles.json — nur geschrieben, wenn mindestens ein Feed erreichbar war */
+export interface NewsArticlesDoc {
+  generated: string
+  feeds: string[]
+  articles: NewsArticle[]
+}
+
+/** Was die Liste zeigt: alle Dateien, GDACS und Nachrichten dürfen fehlen */
+export interface NewsDoc {
+  forecast: NewsForecastDoc
+  gdacs: NewsGdacsDoc | null
+  articles: NewsArticlesDoc | null
+}
+
+/**
+ * Schlagzeilen je Ereignis, neueste zuerst. Nur Ereignisse, die es im geladenen Stand gibt —
+ * articles.json kann aus einem anderen Lauf stammen als forecast.json.
+ */
+export function articlesByEvent(doc: NewsDoc): Map<string, NewsArticle[]> {
+  const known = new Set(allNews(doc).map((e) => e.id))
+  const out = new Map<string, NewsArticle[]>()
+  for (const a of doc.articles?.articles ?? []) {
+    for (const id of a.events) {
+      if (!known.has(id)) continue
+      const list = out.get(id) ?? []
+      list.push(a)
+      out.set(id, list)
+    }
+  }
+  for (const list of out.values()) list.sort((x, y) => y.date.localeCompare(x.date))
+  return out
+}
+
+/** „vor 40 min", „vor 5 h", „vor 3 Tagen" — Schlagzeilen liest man nach ihrem Alter. */
+export function agoLabel(iso: string, now: number): string {
+  const t = Date.parse(iso.length === 17 ? iso.replace('Z', ':00Z') : iso)
+  const min = Math.max(0, Math.round((now - t) / 60000))
+  if (min < 60) return `vor ${min} min`
+  const h = Math.round(min / 60)
+  if (h < 36) return `vor ${h} h`
+  const d = Math.round(h / 24)
+  return `vor ${d} Tagen`
+}
+
+/** Alle Ereignisse für die Karte: Stufe zuerst, dann wie weit über der Schwelle. */
+export function allNews(doc: NewsDoc): NewsEvent[] {
+  return [...(doc.gdacs?.events ?? []), ...doc.forecast.events].sort((a, b) => b.level - a.level || b.score - a.score)
 }
 
 /** Farbe und Kurzzeichen je Art — Farbe trägt die Art, die Stufe der Ring. */
@@ -100,13 +168,6 @@ export function peakMs(e: NewsEvent): number | null {
   return Number.isFinite(t) ? t : null
 }
 
-/** Vorhersage und Meldungen getrennt, jeweils in der Reihenfolge der Datei (Stufe, dann Stärke). */
-export function splitNews(doc: NewsDoc): { forecast: NewsEvent[]; reports: NewsEvent[] } {
-  return {
-    forecast: doc.events.filter((e) => e.source === 'ecmwf'),
-    reports: doc.events.filter((e) => e.source === 'gdacs'),
-  }
-}
 
 /**
  * Hinweis zur Karte beim gewählten Ereignis: die Modellkarten führen keine 24-h-Summe,

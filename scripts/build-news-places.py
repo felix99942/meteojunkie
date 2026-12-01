@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Ortsliste für die Wetternews (scripts/news-ingest.py) aus Natural Earth.
 
-Schreibt `scripts/data/news-places.json` (versioniert, ~250 KB): alle Orte aus
+Schreibt `scripts/data/news-places.json` (versioniert, ~400 KB): alle Orte aus
 ne_10m_populated_places_simple (7.342, gemeinfrei) als [Name, Breite, Länge,
-Einwohner, Land-ISO3] und die Ländernamen auf DEUTSCH (`NAME_DE` aus
+Einwohner, Land-ISO3, Region] und die Ländernamen auf DEUTSCH (`NAME_DE` aus
 ne_50m_admin_0_countries). Die Orte tragen nur ihren Landesnamen — deutsche
 Exonyme (Moskau, Peking) führt Natural Earth bei den Orten nicht.
 
@@ -34,18 +34,25 @@ def main() -> None:
     places = []
     for f in get('ne_10m_populated_places_simple')['features']:
         p = f['properties']
-        places.append([p['name'], round(p['latitude'], 3), round(p['longitude'], 3), int(p['pop_max'] or 0), p['adm0_a3']])
+        # 6. Feld: Region (Bundesstaat, Provinz) — Nachrichten nennen oft eher „California" als den Ort
+        places.append([p['name'], round(p['latitude'], 3), round(p['longitude'], 3), int(p['pop_max'] or 0), p['adm0_a3'],
+                       p.get('adm1name') or ''])
     places.sort(key=lambda x: -x[3])
     countries = {}
+    # Englische (und deutsche Kurz-)Namen je Land: damit ordnet news-ingest.py
+    # Schlagzeilen aus englischen UND deutschen Feeds den Ereignissen zu
+    aliases = {}
     for f in get('ne_50m_admin_0_countries')['features']:
         p = f['properties']
         name = p.get('NAME_DE') or p['NAME']
+        names = sorted({n for n in (name, p.get('NAME_EN'), p.get('NAME'), p.get('NAME_LONG')) if n})
         # ADM0_A3 ist der Schlüssel der Orte; ISO_A3 braucht GDACS (dort „-99" bei Sonderfällen)
         for key in {p['ADM0_A3'], p['ISO_A3']}:
             if key and key != '-99':
                 countries[key] = name
+                aliases[key] = names
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps({'source': 'Natural Earth (public domain)', 'places': places, 'countries': countries},
+    OUT.write_text(json.dumps({'source': 'Natural Earth (public domain)', 'places': places, 'countries': countries, 'aliases': aliases},
                               ensure_ascii=False, separators=(',', ':')))
     print(f'{len(places)} Orte, {len(countries)} Länder → {OUT}')
 

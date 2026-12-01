@@ -2,30 +2,87 @@
 // Karte) und je Ereignis ein Marker auf dem Globus. Ein Klick in Liste ODER auf
 // den Marker wählt das Ereignis; was dann mit der Karte geschieht (hinfliegen,
 // Größe und Termin setzen), entscheidet GlobePanel über `onSelect`.
+//
+// Drei Reiter: Vorhersage (ECMWF), Meldungen (GDACS), Nachrichten (Schlagzeilen aus
+// RSS-Feeds). Passende Schlagzeilen stehen zusätzlich direkt beim Ereignis.
 
-import { HAZARD_STYLE, levelLabel, mapNote, splitNews, whenLabel, type NewsDoc, type NewsEvent } from '../config/news'
+import { useMemo, useState } from 'react'
+import {
+  agoLabel,
+  allNews,
+  articlesByEvent,
+  HAZARD_STYLE,
+  levelLabel,
+  mapNote,
+  whenLabel,
+  type NewsArticle,
+  type NewsDoc,
+  type NewsEvent,
+} from '../config/news'
 
-function Item({ e, selected, onSelect }: { e: NewsEvent; selected: boolean; onSelect: (e: NewsEvent) => void }) {
+type Tab = 'forecast' | 'reports' | 'articles'
+
+/** „01.12. 14:05" aus einem ISO-Zeitstempel — die Dateien können verschieden alt sein */
+function stamp(iso: string): string {
+  return `${iso.slice(8, 10)}.${iso.slice(5, 7)}. ${iso.slice(11, 16)}`
+}
+
+function ArticleLink({ a, now }: { a: NewsArticle; now: number }) {
+  return (
+    <a className="news-article" href={a.url} target="_blank" rel="noreferrer" lang={a.lang}>
+      <span className="news-article-meta">
+        {a.source} · {agoLabel(a.date, now)}
+      </span>
+      <span className="news-article-title">{a.title} ↗</span>
+    </a>
+  )
+}
+
+function Item({
+  e,
+  selected,
+  onSelect,
+  articles,
+  now,
+}: {
+  e: NewsEvent
+  selected: boolean
+  onSelect: (e: NewsEvent) => void
+  articles: NewsArticle[] | undefined
+  now: number
+}) {
   const st = HAZARD_STYLE[e.hazard]
+  // Eingeklappt nur die neueste Schlagzeile, beim gewählten Ereignis bis zu vier
+  const shown = articles?.slice(0, selected ? 4 : 1) ?? []
   return (
     <li className={`news-item${selected ? ' is-selected' : ''}`}>
-      <button type="button" className="news-item-main" onClick={() => onSelect(e)} aria-pressed={selected}>
-        <span className={`news-badge news-level-${e.level}`} style={{ background: st.color }} aria-hidden="true">
-          {st.glyph}
-        </span>
-        <span className="news-text">
-          <span className="news-kicker">
-            <span style={{ color: st.color }}>{e.kind}</span> · {whenLabel(e)} · {levelLabel(e)}
+      <div className="news-item-row">
+        <button type="button" className="news-item-main" onClick={() => onSelect(e)} aria-pressed={selected}>
+          <span className={`news-badge news-level-${e.level}`} style={{ background: st.color }} aria-hidden="true">
+            {st.glyph}
           </span>
-          <span className="news-headline">{e.headline}</span>
-          {e.detail && <span className="news-detail">{e.detail}</span>}
-          {selected && mapNote(e) && <span className="news-detail news-note">{mapNote(e)}</span>}
-        </span>
-      </button>
-      {e.url && (
-        <a className="news-link" href={e.url} target="_blank" rel="noreferrer" title="Bericht bei GDACS">
-          ↗
-        </a>
+          <span className="news-text">
+            <span className="news-kicker">
+              <span style={{ color: st.color }}>{e.kind}</span> · {whenLabel(e)} · {levelLabel(e)}
+              {articles?.length ? <span className="news-has-articles"> · {articles.length} in den Nachrichten</span> : null}
+            </span>
+            <span className="news-headline">{e.headline}</span>
+            {e.detail && <span className="news-detail">{e.detail}</span>}
+            {selected && mapNote(e) && <span className="news-detail news-note">{mapNote(e)}</span>}
+          </span>
+        </button>
+        {e.url && (
+          <a className="news-link" href={e.url} target="_blank" rel="noreferrer" title="Bericht bei GDACS">
+            ↗
+          </a>
+        )}
+      </div>
+      {shown.length > 0 && (
+        <div className="news-item-articles">
+          {shown.map((a) => (
+            <ArticleLink key={a.url} a={a} now={now} />
+          ))}
+        </div>
       )}
     </li>
   )
@@ -44,7 +101,45 @@ export function WeatherNewsPanel({
   onSelect: (e: NewsEvent) => void
   onClose: () => void
 }) {
-  const parts = doc ? splitNews(doc) : null
+  const [tab, setTab] = useState<Tab>('forecast')
+  const byEvent = useMemo(() => (doc ? articlesByEvent(doc) : new Map<string, NewsArticle[]>()), [doc])
+  const eventById = useMemo(() => new Map((doc ? allNews(doc) : []).map((e) => [e.id, e])), [doc])
+  // Einmal je geladenem Stand: das Alter der Schlagzeilen muss nicht sekündlich nachlaufen
+  const now = useMemo(() => (doc ? Date.now() : 0), [doc])
+  const fc = doc?.forecast.forecast
+  const reports = doc?.gdacs?.events ?? []
+  const articles = doc?.articles?.articles ?? []
+
+  const tabs: { id: Tab; label: string; n: number | null; title: string }[] = [
+    {
+      id: 'forecast',
+      label: 'Vorhersage',
+      n: doc?.forecast.events.length ?? null,
+      title:
+        'Extremwerte im ECMWF-Lauf der nächsten fünf Tage, feste Schwellen (z. B. ≥ 100 mm Regen in 24 h, Böen ≥ 110 km/h, ≥ 40 °C, ≤ −40 °C, Neuschnee ≥ 40 cm, Kerndruck ≤ 960 hPa). Nur wo im Umkreis von 300 km ein Ort liegt. Noch KEIN Vergleich mit dem Klima des Ortes.',
+    },
+    {
+      id: 'reports',
+      label: 'Meldungen',
+      n: doc?.gdacs ? reports.length : null,
+      title: 'Global Disaster Alert and Coordination System (UN/EU): tropische Wirbelstürme, Überschwemmungen, Dürren, Waldbrände der letzten zwei Wochen',
+    },
+    {
+      id: 'articles',
+      label: 'Nachrichten',
+      n: doc?.articles ? articles.length : null,
+      title: `Wetter-Schlagzeilen der letzten Tage aus ${doc?.articles?.feeds.join(', ') ?? 'Nachrichten-Feeds'} — nur Titel und Link, der Artikel liegt bei der Redaktion`,
+    },
+  ]
+
+  const list = (events: NewsEvent[]) => (
+    <ul className="news-list">
+      {events.map((e) => (
+        <Item key={e.id} e={e} selected={e.id === selectedId} onSelect={onSelect} articles={byEvent.get(e.id)} now={now} />
+      ))}
+    </ul>
+  )
+
   return (
     <aside className="news-panel" aria-label="Wetternews">
       <header className="news-head">
@@ -53,39 +148,78 @@ export function WeatherNewsPanel({
           ×
         </button>
       </header>
+      <div className="news-tabs globe-seg" role="tablist">
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={t.id === tab}
+            className={t.id === tab ? 'is-active' : ''}
+            onClick={() => setTab(t.id)}
+            title={t.title}
+          >
+            {t.label}
+            {t.n != null && <span className="news-tab-n">{t.n}</span>}
+          </button>
+        ))}
+      </div>
       {error && <p className="news-empty">Wetternews nicht ladbar: {error}</p>}
       {!doc && !error && <p className="news-empty">lädt …</p>}
-      {parts && (
+      {doc && (
         <div className="news-scroll">
-          <h3 className="news-section" title="Feste Schwellen, z. B. ≥ 100 mm Regen in 24 h, Böen ≥ 110 km/h, ≥ 40 °C, ≤ −40 °C, Neuschnee ≥ 40 cm, Kerndruck ≤ 960 hPa. Nur wo im Umkreis von 300 km ein Ort liegt. Noch KEIN Vergleich mit dem Klima des Ortes.">
-            Vorhersage · {doc!.forecast.model}, Lauf {doc!.forecast.runId.slice(6, 8)}.{doc!.forecast.runId.slice(4, 6)}. {doc!.forecast.runId.slice(8)} UTC
-          </h3>
-          {parts.forecast.length ? (
-            <ul className="news-list">
-              {parts.forecast.map((e) => (
-                <Item key={e.id} e={e} selected={e.id === selectedId} onSelect={onSelect} />
-              ))}
-            </ul>
-          ) : (
-            <p className="news-empty">Keine Extremwerte über den Schwellen in den nächsten fünf Tagen.</p>
+          {tab === 'forecast' && (
+            <>
+              <p className="news-sub">
+                {fc!.model}, Lauf {fc!.runId.slice(6, 8)}.{fc!.runId.slice(4, 6)}. {fc!.runId.slice(8)} UTC · nächste 5 Tage
+              </p>
+              {doc.forecast.events.length ? (
+                list(doc.forecast.events)
+              ) : (
+                <p className="news-empty">Keine Extremwerte über den Schwellen in den nächsten fünf Tagen.</p>
+              )}
+            </>
           )}
-          <h3 className="news-section" title="Global Disaster Alert and Coordination System (UN/EU): tropische Wirbelstürme, Überschwemmungen, Dürren, Waldbrände der letzten zwei Wochen">
-            Meldungen · GDACS
-          </h3>
-          {!doc!.gdacs.ok ? (
-            <p className="news-empty">GDACS war beim letzten Abruf nicht erreichbar.</p>
-          ) : parts.reports.length ? (
-            <ul className="news-list">
-              {parts.reports.map((e) => (
-                <Item key={e.id} e={e} selected={e.id === selectedId} onSelect={onSelect} />
-              ))}
-            </ul>
-          ) : (
-            <p className="news-empty">Keine aktuellen Meldungen.</p>
-          )}
-          <p className="news-foot">
-            Stand {doc!.generated.slice(11, 16)} UTC · automatisch aus Modell- und Meldungsdaten, ohne redaktionelle Prüfung
-          </p>
+          {tab === 'reports' &&
+            (!doc.gdacs ? (
+              <p className="news-empty">Noch keine GDACS-Meldungen abgerufen.</p>
+            ) : reports.length ? (
+              <>
+                <p className="news-sub">GDACS, Stand {stamp(doc.gdacs.generated)} UTC</p>
+                {list(reports)}
+              </>
+            ) : (
+              <p className="news-empty">Keine aktuellen Meldungen.</p>
+            ))}
+          {tab === 'articles' &&
+            (!doc.articles ? (
+              <p className="news-empty">Noch keine Nachrichten abgerufen.</p>
+            ) : articles.length ? (
+              <>
+                <p className="news-sub">Stand {stamp(doc.articles.generated)} UTC · Titel und Link, Artikel bei der Redaktion</p>
+                <ul className="news-list">
+                  {articles.map((a) => {
+                    const ev = a.events.map((id) => eventById.get(id)).find(Boolean)
+                    return (
+                      <li key={a.url} className={`news-item news-article-item${ev && ev.id === selectedId ? ' is-selected' : ''}`}>
+                        <ArticleLink a={a} now={now} />
+                        {ev && (
+                          <button type="button" className="news-goto" onClick={() => onSelect(ev)} title={ev.headline}>
+                            <span className="news-badge news-badge-small" style={{ background: HAZARD_STYLE[ev.hazard].color }} aria-hidden="true">
+                              {HAZARD_STYLE[ev.hazard].glyph}
+                            </span>
+                            auf der Karte: {ev.kind} {ev.place && ev.place !== 'Landesinneres' ? ev.place : (ev.country ?? '')}
+                          </button>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ul>
+              </>
+            ) : (
+              <p className="news-empty">Keine Wetter-Schlagzeilen in den letzten Tagen.</p>
+            ))}
+          <p className="news-foot">Automatisch aus Modell-, Melde- und Nachrichtendaten, ohne redaktionelle Prüfung.</p>
         </div>
       )}
     </aside>

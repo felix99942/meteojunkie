@@ -845,7 +845,7 @@ in einer eigenen Zeile.
 
 - **Knopf „Wetternews" in der Leiste der Globusansicht** (`components/WeatherNews.tsx`,
   Marker `components/useNewsMarkers.ts`, Kern `config/news.ts` mit Tests, Daten
-  `scripts/news-ingest.py` → `public/news/events.json` → R2 `news/`). Angeregt von
+  `scripts/news-ingest.py` → `public/news/{forecast,gdacs,articles}.json` → R2 `news/`). Angeregt von
   headlines.aimsir.org; dort schreibt ein Sprachmodell die Texte und ERA5 ordnet ein —
   hier bewusst (auf Wunsch) **regelbasierte deutsche Texte** und **feste Schwellen**,
   ERA5 ist der zweite Schritt.
@@ -880,8 +880,28 @@ in einer eigenen Zeile.
   über den Flug. **Die Karte hat keine 24-h-Summe**: bei Regen/Schnee zeigt sie die
   Summe seit Laufbeginn bis Tagesende (enthält die Tagesmenge); der gewählte Eintrag
   sagt das (`mapNote`).
+- **Drei Dateien, nur KOPIERT nach R2** (`--copy news`, nie gelöscht): `forecast.json`
+  jeden Lauf; `gdacs.json` und `articles.json` NUR bei Erfolg — so bleibt bei einem
+  Ausfall der letzte Stand stehen. Gemessen 2026-12-01: GDACS antwortete dreimal
+  hintereinander mit HTTP 400 „max pool size was reached" (nach 98 s); in EINER Datei
+  hätte jeder solche Lauf die Meldungen durch „nicht erreichbar" ersetzt.
+- **Nachrichten** (Reiter „Nachrichten" + Schlagzeilen direkt beim Ereignis): RSS von
+  Guardian „Extreme weather", BBC World, ReliefWeb-Katastrophen, tagesschau, ORF, SRF,
+  ZDF, Standard, Spiegel (`FEEDS`). **Nur Titel, Quelle, Zeit, Link** — keine Texte.
+  GDELT wäre umfassender, antwortete aber schon bei einer Anfrage alle 10 s mit 429.
+  Der Guardian liefert 403 mit Browser-Kennung, 200 ohne. Wetterwörter mit
+  WORTGRENZEN (ohne fand „rain" die „Ukraine", „regen" den „Regenwald"), gefiltert am
+  TITEL (in Beschreibungen steht nebenbei zu oft ein Wetterwort — eine
+  Thanksgiving-Parade); das blanke „Sturm" fehlt (traf einen Politiker), ebenso
+  „Flächenbrand" (fast immer bildlich). **Zuordnung zu Ereignissen nach Genauigkeit**:
+  Ort oder Region schlägt Land, ein reiner Länder-Treffer zählt nur, wenn eindeutig
+  (sonst hing ein LA-Artikel über „Vereinigte Staaten" auch am Regen in New Orleans).
+  Lange Namen auch in deutschen Komposita („Südkalifornien"), mit Grossschreibung;
+  Kürzel (USA, UK) nur groß; allgemeine Regionsnamen ausgenommen („West Coast" in
+  Neuseeland traf die US-Westküste). Ländernamen de/en aus Natural Earth
+  (`aliases`), deutsche Regionsnamen von Hand (`REGION_DE`).
 - **Im Deploy** jeden Lauf nach dem ECMWF-Schritt (auch beim Cache-Treffer, wegen
-  GDACS), hochgeladen mit dem frühen ECMWF-Upload und im Upload am Ende.
+  GDACS und Nachrichten), hochgeladen mit dem frühen ECMWF-Upload und im Upload am Ende.
 - **Offen**: Einordnung gegen ERA5 (Anomalie/Rang je Datum; braucht CDS-Konto und
   eine Vorberechnung). Ohne sie ist „extrem" absolut — Kälte in Jakutien im Januar
   ist dort normal.

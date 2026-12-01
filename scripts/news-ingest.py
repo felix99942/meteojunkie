@@ -20,13 +20,15 @@ Texte sind REGELBASIERT und deutsch: Zahl, Ort, Tag — nichts, was nicht in
 den Daten steht. Orte aus Natural Earth (`scripts/data/news-places.json`,
 `scripts/build-news-places.py`).
 
-  python3 scripts/news-ingest.py              Vorhersage + GDACS
-  python3 scripts/news-ingest.py --no-gdacs   nur Vorhersage (offline)
+  python3 scripts/news-ingest.py              Vorhersage + GDACS → forecast.json, gdacs.json
+  python3 scripts/news-ingest.py --no-gdacs   ohne GDACS (das oft minutenlang hängt)
+  python3 scripts/news-ingest.py --no-articles   ohne Nachrichten-Feeds
 """
 
 import argparse
 import json
 import math
+import re
 import sys
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -37,7 +39,10 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 NWP = ROOT / 'public' / 'nwp' / 'ecmwf-ifs'
-OUT = ROOT / 'public' / 'news' / 'events.json'
+# Zwei Dateien, weil GDACS oft ausfällt (gemessen 2026-12-01: HTTP 400 „max pool size was
+# reached" nach 98 s): gdacs.json wird NUR bei Erfolg geschrieben und im Deploy per
+# `--copy` hochgeladen, in R2 also nie gelöscht — ein Ausfall lässt den letzten Stand stehen
+OUT_DIR = ROOT / 'public' / 'news'
 PLACES = Path(__file__).resolve().parent / 'data' / 'news-places.json'
 LAND = Path(__file__).resolve().parent / 'data' / 'news-land.png'
 
@@ -92,7 +97,8 @@ def near_mask(grid: dict, lats: np.ndarray, lons: np.ndarray, places: list, radi
     ni, nj, lon0, lat0, dlon, dlat = grid['ni'], grid['nj'], grid['lon0'], grid['lat0'], grid['dlon'], grid['dlat']
     mask = np.zeros((nj, ni), bool)
     rlat = radius_km / 111.0
-    for _, plat, plon, _, _ in places:
+    for p in places:
+        plat, plon = p[1], p[2]
         j0 = int(max(0, math.floor((plat + rlat - lat0) / dlat)))
         j1 = int(min(nj - 1, math.ceil((plat - rlat - lat0) / dlat)))
         rlon = min(180.0, rlat / max(0.05, math.cos(math.radians(plat))))
@@ -163,13 +169,15 @@ class Namer:
         if dist <= PLACE_KM:
             best = int(np.argmin(np.where(d <= PLACE_KM, d - self.bonus, np.inf)))
             p = self.places[best]
-            return {'place': p[0], 'country': self.country(p[4]), 'distKm': round(float(d[best]))}
+            return {'place': p[0], 'country': self.country(p[4]), 'distKm': round(float(d[best])),
+                    'iso3': [p[4]], 'region': p[5] or None}
+        iso = [self.places[near][4]]
         if land:
             # Ohne Ort in der Nähe, aber an Land: nicht „Südpazifik" für das australische Outback
-            return {'place': 'Landesinneres', 'country': country, 'distKm': round(dist)}
+            return {'place': 'Landesinneres', 'country': country, 'distKm': round(dist), 'iso3': iso, 'region': self.places[near][5] or None}
         if dist <= 800:
-            return {'place': ocean_name(lat, lon), 'country': country, 'offshore': True, 'distKm': round(dist)}
-        return {'place': ocean_name(lat, lon), 'country': None, 'offshore': True, 'distKm': round(dist)}
+            return {'place': ocean_name(lat, lon), 'country': country, 'offshore': True, 'distKm': round(dist), 'iso3': iso}
+        return {'place': ocean_name(lat, lon), 'country': None, 'offshore': True, 'distKm': round(dist), 'iso3': []}
 
 
 # --- Texte --------------------------------------------------------------------
@@ -355,15 +363,19 @@ def gdacs_events(namer: Namer, now: datetime) -> list[dict]:
     feats = []
     for page in range(1, 6):
         req = urllib.request.Request(GDACS_URL.format(fr=fr, to=to, page=page), headers={'User-Agent': 'meteojunkie-news'})
-        # gemessen: dieselbe Anfrage einmal 63 s, gleich danach 1,3 s — lange Frist, ein zweiter Versuch
-        for attempt in range(2):
+        # gemessen: dieselbe Anfrage einmal 63 s, gleich danach 1,3 s, ein andermal HTTP 400
+        # (Verbindungspool voll) — lange Frist, drei Versuche mit Pause
+        for attempt in range(3):
             try:
                 with urllib.request.urlopen(req, timeout=120) as r:
                     batch = json.load(r).get('features', [])
                 break
-            except OSError:
-                if attempt:
+            except OSError as e:
+                print(f'  GDACS Versuch {attempt + 1}: {e}', file=sys.stderr, flush=True)
+                if attempt == 2:
                     raise
+                import time
+                time.sleep(20)
         feats += batch
         if len(batch) < 100:
             break
@@ -419,6 +431,7 @@ def gdacs_events(namer: Namer, now: datetime) -> list[dict]:
             'lon': round(lon, 2),
             'place': name or None,
             'country': land or None,
+            'iso3': isos,
             'layer': 'gust' if hz == 'cyclone' else 'precipsum' if hz == 'flood' else None,
             'from': p['fromdate'][:16] + 'Z',
             'to': p['todate'][:16] + 'Z',
@@ -430,37 +443,243 @@ def gdacs_events(namer: Namer, now: datetime) -> list[dict]:
     return out
 
 
+# --- Nachrichten ---------------------------------------------------------------
+#
+# Schlagzeilen aus RSS-Feeds, NUR Titel, Quelle, Zeit und Link (keine Texte — die
+# gehören den Redaktionen). GDELT wäre die umfassendere Quelle, antwortete aber
+# schon bei einer Anfrage alle 10 s mit 429 (gemessen 2026-12-01); vom geteilten
+# GitHub-Runner aus wäre es unbrauchbar. Die Feeds sind gemessen offen und schnell.
+# Der Guardian liefert 403 mit Browser-Kennung, 200 ohne — deshalb eine eigene.
+
+FEEDS = [
+    # (Quelle, URL, Sprache, Filter) — Filter: 'all' = jede Meldung ist Wetter/Katastrophe,
+    # 'kw' = nur mit Wetterwort, 'relief' = ReliefWeb-Katastrophen ohne Erdbeben/Seuchen
+    ('The Guardian', 'https://www.theguardian.com/world/extreme-weather/rss', 'en', 'all'),
+    ('BBC News', 'https://feeds.bbci.co.uk/news/world/rss.xml', 'en', 'kw'),
+    ('ReliefWeb', 'https://reliefweb.int/disasters/rss.xml', 'en', 'relief'),
+    ('tagesschau', 'https://www.tagesschau.de/xml/rss2/', 'de', 'kw'),
+    ('ORF', 'https://rss.orf.at/news.xml', 'de', 'kw'),
+    ('SRF', 'https://www.srf.ch/news/bnf/rss/1646', 'de', 'kw'),
+    ('ZDF', 'https://www.zdf.de/rss/zdf/nachrichten', 'de', 'kw'),
+    ('Der Standard', 'https://www.derstandard.at/rss/wissenschaft', 'de', 'kw'),
+    ('Der Spiegel', 'https://www.spiegel.de/wissenschaft/natur/index.rss', 'de', 'kw'),
+]
+ARTICLE_DAYS = 4  # ältere Schlagzeilen sind keine News mehr (ReliefWeb: 21, s. u.)
+MAX_ARTICLES = 40
+
+# Wetterwörter MIT Wortgrenzen und Kategorie: ohne Grenzen fand „rain" die „Ukraine"
+# und „regen" den „Regenwald" (gemessen). Das blanke „Sturm" fehlt bewusst — es fand
+# einen Politiker namens Sturm; nur Komposita und eindeutige Wendungen.
+ART_KW = {
+    'wet': r'unwetter\w*|hochwasser\w*|überschwemm\w*|überflut\w*|flutkatastrophe|sturzflut\w*|starkregen|dauerregen|'
+           r'regenfälle|erdrutsch\w*|mure|muren|murenabg\w*|monsun\w*|'
+           r'floods?|flooding|flash floods?|heavy rain|torrential|downpours?|landslides?|mudslides?|monsoon\w*|rainfall',
+    'storm': r'orkan\w*|sturmtief\w*|sturmflut\w*|sturmböen|sturmwarnung\w*|sturmschäden|stürme|schwere[rn]? sturm|'
+             r'sturm (?:in|über|an|sorgt|fegt|trifft|wütet|zieht)|hurrikan\w*|taifun\w*|zyklon\w*|wirbelsturm\w*|tornado\w*|'
+             r'gewitter\w*|hagel\w*|storms?|hurricanes?|typhoons?|cyclones?|tornado(?:es|s)?|gales?|windstorm',
+    # „Flächenbrand" fehlt: in Schlagzeilen fast immer bildlich („Sorge vor Flächenbrand: Peking …")
+    'heat': r'hitze\w*|dürre\w*|waldbr[aä]nd\w*|buschfeuer\w*|'
+            r'heatwaves?|heat waves?|extreme heat|droughts?|wildfires?|bushfires?|forest fires?',
+    'cold': r'kältewelle|kälteeinbruch|schneechaos|schneefall\w*|schneesturm\w*|blizzard\w*|lawine\w*|glätte|blitzeis|'
+            r'frost\w*|wintereinbruch|cold (?:snap|wave|spell)|heavy snow|snowfall|snowstorms?|blizzards?|avalanches?|freezing',
+}
+ART_RE = {k: re.compile(rf'\b(?:{v})\b', re.I) for k, v in ART_KW.items()}
+# Welche Artikel-Kategorien zu welcher Ereignisart passen
+HAZARD_CATS = {
+    'rain': {'wet', 'storm'}, 'flood': {'wet', 'storm'}, 'snow': {'cold'}, 'cold': {'cold'},
+    'heat': {'heat'}, 'fire': {'heat'}, 'drought': {'heat'},
+    'wind': {'storm'}, 'low': {'storm', 'wet'}, 'cyclone': {'storm', 'wet'},
+}
+RELIEF_OK = re.compile(r'flood|drought|cyclone|storm|cold wave|heat wave|wild ?fire|landslide|snow|avalanche|tsunami', re.I)
+# Gängige Kurzformen, die Natural Earth nicht führt
+COUNTRY_EXTRA = {'USA': ['USA', 'US', 'U.S.', 'US-'], 'GBR': ['UK', 'Britain', 'Großbritannien'], 'RUS': ['Russia', 'Russland']}
+# Deutsche Namen der Regionen, die in Schlagzeilen oft vorkommen (Natural Earth führt nur die englische
+# bzw. örtliche Form): ohne sie fand „Südkalifornien wappnet sich gegen Unwetter" kein Ereignis
+REGION_DE = {
+    'California': ['Kalifornien'], 'Bavaria': ['Bayern'], 'Bayern': ['Bavaria'], 'Lower Saxony': ['Niedersachsen'],
+    'Sicily': ['Sizilien'], 'Sardinia': ['Sardinien'], 'Tuscany': ['Toskana'], 'Catalonia': ['Katalonien'],
+    'Andalusia': ['Andalusien'], 'Brittany': ['Bretagne'], 'Normandy': ['Normandie'],
+    'Tyrol': ['Tirol'], 'Tirol': ['Tyrol'], 'Carinthia': ['Kärnten'], 'Styria': ['Steiermark'],
+    'New South Wales': ['Neusüdwales'], 'Siberia': ['Sibirien'],
+    'Lombardy': ['Lombardei'], 'Piedmont': ['Piemont'], 'Crete': ['Kreta'],
+}
+
+
+def fetch_feed(url: str) -> bytes:
+    req = urllib.request.Request(url, headers={'User-Agent': 'meteojunkie-news/1.0'})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return r.read()
+
+
+def parse_feed(raw: bytes) -> list[dict]:
+    """RSS 2.0, RSS 1.0/RDF (ORF) und Atom → [{title, url, date, text}]."""
+    import xml.etree.ElementTree as ET
+    from email.utils import parsedate_to_datetime
+    root = ET.fromstring(raw)
+    out = []
+    for it in root.iter():
+        tag = it.tag.rsplit('}', 1)[-1]
+        if tag not in ('item', 'entry'):
+            continue
+        f = {c.tag.rsplit('}', 1)[-1]: c for c in it}
+        title = (f['title'].text or '').strip() if 'title' in f else ''
+        link = f.get('link')
+        url = (link.text or link.get('href') or '').strip() if link is not None else ''
+        desc = ''
+        for k in ('description', 'summary', 'encoded'):
+            if k in f and f[k].text:
+                desc = re.sub(r'<[^>]+>', ' ', f[k].text)
+                break
+        date = None
+        for k in ('pubDate', 'date', 'updated', 'published'):
+            if k in f and f[k].text:
+                t = f[k].text.strip()
+                try:
+                    date = parsedate_to_datetime(t) if k == 'pubDate' else datetime.fromisoformat(t.replace('Z', '+00:00'))
+                except (TypeError, ValueError):
+                    pass
+                break
+        if title and url:
+            out.append({'title': title, 'url': url, 'date': date, 'text': f'{title} {desc}'})
+    return out
+
+
+def article_cats(text: str) -> list[str]:
+    return [k for k, r in ART_RE.items() if r.search(text)]
+
+
+def word_in(name: str, text: str) -> bool:
+    """Kurze Namen nur als ganzes Wort („Peru" nicht in „Perugia"), lange auch in deutschen
+    Komposita („Südkalifornien", „Bayern-Hochwasser")."""
+    if name.isupper() and len(name) <= 4:
+        # Kürzel („USA", „UK") nur gross und als ganzes Wort — „us" ist ein englisches Pronomen
+        return re.search(rf'(?<![\w-]){re.escape(name)}(?![\w])', text) is not None
+    if len(name) < 4:
+        return False
+    if len(name) >= 6:
+        # Grossschreibung zählt (Eigenname), nur der ERSTE Buchstabe darf klein sein — für
+        # deutsche Komposita: „Südkalifornien" enthält „kalifornien"
+        return name in text or (name[0].lower() + name[1:]) in text
+    return re.search(rf'(?<!\w){re.escape(name)}(?!\w)', text) is not None
+
+
+# Regionsnamen, die auch als Allerweltswendung vorkommen — gemessen: die neuseeländische Region
+# „West Coast" hängte einen Artikel über die US-Westküste an ein Ereignis in Hokitika
+GENERIC_REGION = re.compile(
+    r'^(?:(?:north|south|east|west|central|northern|southern|eastern|western|upper|lower|coast|capital|'
+    r'region|province|district|territory|islands?|new|great|greater|federal)\b[\s-]*)+$', re.I)
+
+
+def event_names(e: dict, aliases: dict) -> tuple[list[str], list[str]]:
+    """Woran man das Ereignis in einer Schlagzeile erkennt: (Ort und Region, Land de/en)."""
+    exact = []
+    if e.get('place') and not e.get('offshore') and e['place'] != 'Landesinneres' and e['source'] == 'ecmwf':
+        exact.append(e['place'])
+    if e.get('region') and not GENERIC_REGION.match(e['region']):
+        exact += [e['region']] + REGION_DE.get(e['region'], [])
+    country = []
+    for iso in e.get('iso3') or []:
+        country += aliases.get(iso, []) + COUNTRY_EXTRA.get(iso, [])
+    return exact, country
+
+
+def match_events(text: str, cats: list[str], events: list[dict], aliases: dict) -> list[str]:
+    """Ereignisse zu einer Schlagzeile, nach Genauigkeit: wer den ORT oder die REGION trifft,
+    gewinnt; ein Treffer nur über das Land zählt nur, wenn er eindeutig ist. Gemessen: ein
+    Artikel über Los Angeles hing über „Vereinigte Staaten" sonst auch am Regen in New Orleans."""
+    fits = [e for e in events if HAZARD_CATS.get(e['hazard'], set()) & set(cats or ['wet', 'storm', 'heat', 'cold'])]
+    exact, by_country = [], []
+    for e in fits:
+        ex, co = event_names(e, aliases)
+        if any(word_in(n, text) for n in ex):
+            exact.append(e['id'])
+        elif any(word_in(n, text) for n in co):
+            by_country.append(e['id'])
+    if exact:
+        return exact
+    return by_country if len(by_country) == 1 else []
+
+
+def articles(events: list[dict], aliases: dict, now: datetime) -> tuple[list[dict], int]:
+    """Wetter-Schlagzeilen der Feeds, je mit den Ids der passenden Ereignisse."""
+    found, ok = [], 0
+    for source, url, lang, mode in FEEDS:
+        try:
+            items = parse_feed(fetch_feed(url))
+            ok += 1
+        except Exception as e:  # ein Feed darf die übrigen nicht mitreissen
+            print(f'  Feed {source}: {e}', file=sys.stderr)
+            continue
+        days = 21 if mode == 'relief' else ARTICLE_DAYS
+        for it in items:
+            if it['date'] is None or it['date'] < now - timedelta(days=days):
+                continue
+            # Gefiltert wird am TITEL: in den Beschreibungen allgemeiner Feeds steht zu oft
+            # nebenbei ein Wetterwort (gemessen: eine Thanksgiving-Parade); zugeordnet wird mit allem
+            cats = article_cats(it['title'])
+            if mode == 'relief':
+                if not RELIEF_OK.search(it['title']):
+                    continue
+                cats = cats or article_cats(it['title'].replace('Flash Floods', 'floods'))
+            elif mode == 'kw' and not cats:
+                continue
+            found.append({'title': it['title'], 'url': it['url'], 'source': source, 'lang': lang,
+                          'date': it['date'].astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%MZ'),
+                          'cats': cats, 'text': it['text']})
+    # Dieselbe Meldung kommt über mehrere Feeds — nach Link entdoppeln, Neueste zuerst
+    uniq = {a['url']: a for a in sorted(found, key=lambda a: a['date'])}
+    result = sorted(uniq.values(), key=lambda a: a['date'], reverse=True)[:MAX_ARTICLES]
+    for a in result:
+        text = a.pop('text')
+        a['events'] = match_events(text, a['cats'], events, aliases)
+    return result, ok
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--no-gdacs', action='store_true')
+    ap.add_argument('--no-articles', action='store_true', help='keine Nachrichten-Feeds')
     args = ap.parse_args()
     now = datetime.now(timezone.utc)
     namer = Namer(json.loads(PLACES.read_text()))
 
     events, forecast = forecast_events(namer)
     print(f'Vorhersage {forecast["runId"]}: {len(events)} Ereignisse', flush=True)
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    stamp = now.strftime('%Y-%m-%dT%H:%M:%SZ')
+    write(OUT_DIR / 'forecast.json', {
+        'generated': stamp,
+        'forecast': {**forecast, 'thresholds': {k: v['levels'] for k, v in HAZARDS.items()}},
+        'events': events,
+    })
+    for e in events:
+        print(f"  [{e['level']}] {e['kind']:<14} {e['headline']}")
     gdacs: list[dict] = []
-    gdacs_ok = False
     if not args.no_gdacs:
         try:
             gdacs = gdacs_events(namer, now)
-            gdacs_ok = True
+            write(OUT_DIR / 'gdacs.json', {'generated': stamp, 'events': gdacs})
             print(f'GDACS: {len(gdacs)} Meldungen', flush=True)
+            for e in gdacs:
+                print(f"  [{e['level']}] {e['kind']:<14} {e['headline']}")
         except Exception as e:  # GDACS darf die Vorhersage nicht mitreissen
-            print(f'GDACS nicht erreichbar: {e}', file=sys.stderr)
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    doc = {
-        'generated': now.strftime('%Y-%m-%dT%H:%M:%SZ'),
-        'forecast': {**forecast, 'thresholds': {k: v['levels'] for k, v in HAZARDS.items()}},
-        'gdacs': {'ok': gdacs_ok},
-        # Eine Liste über beide Quellen: Stufe zuerst, dann wie weit über der Schwelle
-        'events': sorted(gdacs + events, key=lambda e: (-e['level'], -e['score'])),
-    }
-    tmp = OUT.with_suffix('.tmp')
+            print(f'GDACS nicht erreichbar, gdacs.json bleibt wie es ist: {e}', file=sys.stderr)
+    if args.no_articles:
+        return
+    arts, ok = articles(events + gdacs, json.loads(PLACES.read_text())['aliases'], now)
+    if ok == 0:
+        print('Kein Feed erreichbar, articles.json bleibt wie es ist', file=sys.stderr)
+        return
+    write(OUT_DIR / 'articles.json', {'generated': stamp, 'feeds': [f[0] for f in FEEDS], 'articles': arts})
+    print(f'Nachrichten: {len(arts)} Schlagzeilen aus {ok}/{len(FEEDS)} Feeds, {sum(1 for a in arts if a["events"])} einem Ereignis zugeordnet')
+    for a in arts:
+        print(f"  {a['date'][5:16]} {a['source']:<13} {'→ ' + ','.join(x.split('-')[1] for x in a['events']) if a['events'] else '  '} {a['title'][:90]}")
+
+
+def write(path: Path, doc: dict) -> None:
+    tmp = path.with_suffix('.tmp')
     tmp.write_text(json.dumps(doc, ensure_ascii=False, separators=(',', ':')))
-    tmp.replace(OUT)
-    for e in doc['events'][:40]:
-        print(f"  [{e['level']}] {e['kind']:<14} {e['headline']}")
+    tmp.replace(path)
 
 
 if __name__ == '__main__':

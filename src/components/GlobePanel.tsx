@@ -90,7 +90,7 @@ import {
 } from '../config/globe'
 import { globalKeyAllowed } from '../lib/globalKeys'
 import { loadNews } from '../api/newsData'
-import { peakMs, type NewsDoc, type NewsEvent } from '../config/news'
+import { allNews, peakMs, type NewsDoc, type NewsEvent } from '../config/news'
 import { WeatherNewsPanel } from './WeatherNews'
 import { useNewsMarkers } from './useNewsMarkers'
 
@@ -430,7 +430,8 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
     setFlyTarget(null)
   }, [flyTarget, mapReady])
 
-  useNewsMarkers(mapReady && newsOpen ? mapRef.current : null, news?.events ?? null, newsSel, selectNews)
+  const newsEvents = useMemo(() => (news ? allNews(news) : null), [news])
+  useNewsMarkers(mapReady && newsOpen ? mapRef.current : null, newsEvents, newsSel, selectNews)
 
   // Hintergrund: Landflächen, Weltküsten und Staatsgrenzen; Bundesländer/Kantone nur in
   // den flachen Ansichten (auf der Kugel wären sie bei Zoom 2 nur ein Fleck)
@@ -1182,7 +1183,7 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
           onClick={() => setNewsOpen((o) => !o)}
           title="Aktuelle Extremereignisse weltweit: Vorhersage-Extreme aus dem ECMWF-Lauf und Meldungen des Katastrophenwarnsystems GDACS"
         >
-          Wetternews{news ? ` · ${news.events.length}` : ''}
+          Wetternews{newsEvents ? ` · ${newsEvents.length}` : ''}
         </button>
       </div>
 
@@ -1467,7 +1468,7 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
             <a href="https://www.gdacs.org/" target="_blank" rel="noreferrer">
               GDACS
             </a>{' '}
-            (UN/Europäische Kommission), Orte{' '}
+            (UN/Europäische Kommission), Schlagzeilen der verlinkten Redaktionen, Orte{' '}
             <a href="https://www.naturalearthdata.com/" target="_blank" rel="noreferrer">
               Natural Earth
             </a>
