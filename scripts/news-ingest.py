@@ -610,7 +610,7 @@ def event_names(e: dict, aliases: dict) -> tuple[list[str], list[str]]:
     return exact, country
 
 
-def match_events(text: str, cats: list[str], events: list[dict], aliases: dict) -> list[str]:
+def match_events(text: str, title: str, cats: list[str], events: list[dict], aliases: dict) -> list[str]:
     """Ereignisse zu einer Schlagzeile, nach Genauigkeit: wer den ORT oder die REGION trifft,
     gewinnt; ein Treffer nur über das Land zählt nur, wenn er eindeutig ist. Gemessen: ein
     Artikel über Los Angeles hing über „Vereinigte Staaten" sonst auch am Regen in New Orleans."""
@@ -620,7 +620,9 @@ def match_events(text: str, cats: list[str], events: list[dict], aliases: dict) 
         ex, co = event_names(e, aliases)
         if any(word_in(n, text) for n in ex):
             exact.append(e['id'])
-        elif any(word_in(n, text) for n in co):
+        # Das Land nur im TITEL: Beschreibungen zählen oft Nachbarländer auf (gemessen: der
+        # Peru-Artikel nannte dort ein weiteres Land mit eigener Meldung → mehrdeutig)
+        elif any(word_in(n, title) for n in co):
             by_country.append(e['id'])
     if exact:
         return exact
@@ -664,7 +666,7 @@ def articles(events: list[dict], aliases: dict, now: datetime) -> tuple[list[dic
     result = sorted(uniq.values(), key=lambda a: a['date'], reverse=True)[:MAX_ARTICLES]
     for a in result:
         text = a.pop('text')
-        a['events'] = match_events(text, a['cats'], events, aliases)
+        a['events'] = match_events(text, a['title'], a['cats'], events, aliases)
     return result, ok
 
 
