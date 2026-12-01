@@ -68,10 +68,11 @@ HAZARDS = {
     'low': {'levels': (960, 950, 940), 'sign': -1, 'unit': 'hPa', 'layer': 'msl'},
 }
 
-GDACS_URL = (
-    'https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH'
-    '?eventlist=TC;FL;DR;WF&alertlevel=Green;Orange;Red&fromdate={fr}&todate={to}&pagesize=100&pagenumber={page}'
-)
+# Der statische RSS-Feed, NICHT die Such-API: die antwortete am 2026-12-01 stundenlang mit
+# HTTP 400 „max pool size was reached" (Datenbank überlastet), der Feed kam in 1–3 s — er
+# wird von GDACS vorab erzeugt und hängt nicht an der Datenbank. Er führt die aktuellen und
+# kürzlich beendeten Ereignisse, mit allen Feldern, die wir brauchen.
+GDACS_RSS = 'https://www.gdacs.org/xml/rss.xml'
 GDACS_HAZARD = {'TC': 'cyclone', 'FL': 'flood', 'DR': 'drought', 'WF': 'fire'}
 GDACS_LEVEL = {'Green': 1, 'Orange': 2, 'Red': 3}
 
@@ -357,28 +358,54 @@ def forecast_events(namer: Namer) -> tuple[list[dict], dict]:
 
 # --- GDACS --------------------------------------------------------------------
 
-def gdacs_events(namer: Namer, now: datetime) -> list[dict]:
-    fr = (now - timedelta(days=14)).strftime('%Y-%m-%d')
-    to = (now + timedelta(days=1)).strftime('%Y-%m-%d')
-    feats = []
-    for page in range(1, 6):
-        req = urllib.request.Request(GDACS_URL.format(fr=fr, to=to, page=page), headers={'User-Agent': 'meteojunkie-news'})
-        # gemessen: dieselbe Anfrage einmal 63 s, gleich danach 1,3 s, ein andermal HTTP 400
-        # (Verbindungspool voll) — lange Frist, drei Versuche mit Pause
-        for attempt in range(3):
-            try:
-                with urllib.request.urlopen(req, timeout=120) as r:
-                    batch = json.load(r).get('features', [])
-                break
-            except OSError as e:
-                print(f'  GDACS Versuch {attempt + 1}: {e}', file=sys.stderr, flush=True)
-                if attempt == 2:
-                    raise
-                import time
-                time.sleep(20)
-        feats += batch
-        if len(batch) < 100:
+def gdacs_feed(aliases: dict) -> list[dict]:
+    """GDACS-RSS → dieselbe Form wie die Features der Such-API (properties + geometry)."""
+    import xml.etree.ElementTree as ET
+    from email.utils import parsedate_to_datetime
+    req = urllib.request.Request(GDACS_RSS, headers={'User-Agent': 'meteojunkie-news/1.0'})
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                root = ET.fromstring(r.read())
             break
+        except OSError as e:
+            print(f'  GDACS Versuch {attempt + 1}: {e}', file=sys.stderr, flush=True)
+            if attempt == 2:
+                raise
+            import time
+            time.sleep(20)
+    # Englische Ländernamen des Feeds → ISO3, für die deutschen Namen
+    by_name = {n.lower(): iso for iso, names in aliases.items() for n in names}
+    feats = []
+    for it in root.iter('item'):
+        d = {c.tag.rsplit('}', 1)[-1]: c for c in it}
+        txt = lambda k: (d[k].text or '').strip() if k in d and d[k].text else ''  # noqa: E731
+        lat = lon = None
+        for c in it:
+            if c.tag.endswith('}Point'):
+                lat = float(c.findtext('{http://www.w3.org/2003/01/geo/wgs84_pos#}lat'))
+                lon = float(c.findtext('{http://www.w3.org/2003/01/geo/wgs84_pos#}long'))
+        if lat is None or not txt('eventtype'):
+            continue
+        names = [n.strip() for n in txt('country').split(',') if n.strip()]
+        isos = [by_name[n.lower()] for n in names if n.lower() in by_name]
+        isos += [c for c in (x.strip() for x in txt('iso3').split(',')) if c and c not in isos]
+        iso_date = lambda k: parsedate_to_datetime(txt(k)).strftime('%Y-%m-%dT%H:%M:%S') if txt(k) else ''  # noqa: E731
+        feats.append({
+            'properties': {
+                'eventtype': txt('eventtype'), 'eventid': txt('eventid'), 'alertlevel': txt('alertlevel'),
+                'eventname': txt('eventname'), 'iscurrent': txt('iscurrent'),
+                'fromdate': iso_date('fromdate'), 'todate': iso_date('todate'),
+                'affectedcountries': [{'iso3': i} for i in isos], 'country': ', '.join(names),
+                'severitydata': {'severitytext': txt('severity')}, 'url': {'report': txt('link')},
+            },
+            'geometry': {'coordinates': [lon, lat]},
+        })
+    return feats
+
+
+def gdacs_events(namer: Namer, now: datetime, aliases: dict) -> list[dict]:
+    feats = gdacs_feed(aliases)
     out = []
     seen = set()
     for f in feats:
@@ -657,7 +684,7 @@ def main() -> None:
     gdacs: list[dict] = []
     if not args.no_gdacs:
         try:
-            gdacs = gdacs_events(namer, now)
+            gdacs = gdacs_events(namer, now, json.loads(PLACES.read_text())['aliases'])
             write(OUT_DIR / 'gdacs.json', {'generated': stamp, 'events': gdacs})
             print(f'GDACS: {len(gdacs)} Meldungen', flush=True)
             for e in gdacs:

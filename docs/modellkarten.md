@@ -862,6 +862,11 @@ in einer eigenen Zeile.
   63 s** (gemessen, dieselbe Anfrage) — Frist 120 s plus ein zweiter Versuch; scheitert
   es, steht die Vorhersage trotzdem da und die Liste sagt es. `iso3` nennt nur das
   ERSTE Land, die ganze Liste steht in `affectedcountries`.
+  **Seit 2026-12-01 aus dem statischen RSS-Feed** (`xml/rss.xml`), nicht mehr aus der
+  Such-API: die antwortete stundenlang mit HTTP 400 „max pool size was reached"
+  (Datenbank überlastet, gemessen dreimal in Folge und eine Stunde später wieder), der
+  Feed kam in 1–3 s mit denselben Feldern. Ländernamen dort englisch → ISO3 über
+  `aliases`.
 - **Filter, gemessen am Lauf 2026-11-21 12 UTC**: ohne sie war die Liste voller
   Südpolarmeer-Tiefs und Antarktisstationen. Nichts südlich 60° S; Land-Ereignisse nur
   mit einem Ort im Umkreis von 300 km (Natural-Earth-Orte, kein Inlandeis, keine
