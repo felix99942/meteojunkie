@@ -212,11 +212,11 @@ describe('Wolkenschichten', () => {
     expect(cloudSmoothRadius(0.02)).toBe(1)
   })
 
-  it('dünne Schichten bleiben durchscheinend, auch 8/8 deckt nie ganz', () => {
-    expect(CLOUD_OCTA_ALPHA[0]).toBeLessThan(0.2) // 1/8
-    expect(CLOUD_OCTA_ALPHA[3]).toBeGreaterThan(0.3) // 4/8 ~35 %
-    expect(CLOUD_OCTA_ALPHA[3]).toBeLessThan(0.45)
-    expect(CLOUD_OCTA_ALPHA[7]).toBeGreaterThan(0.7) // 8/8 78 %
+  it('1/8 und 2/8 sind kaum zu sehen, die Deckkraft steigt mit den Achteln, 8/8 deckt nie ganz', () => {
+    expect(CLOUD_OCTA_ALPHA[0]).toBeLessThan(0.05) // 1/8 kaum zu sehen
+    expect(CLOUD_OCTA_ALPHA[1]).toBeLessThan(0.1) // 2/8 ebenso
+    expect(CLOUD_OCTA_ALPHA[3]).toBeGreaterThan(0.2) // 4/8 deutlich
+    expect(CLOUD_OCTA_ALPHA[7]).toBeGreaterThan(0.75) // 8/8 80 %
     expect(CLOUD_OCTA_ALPHA[7]).toBeLessThan(0.85) // darunter bleibt die Karte sichtbar
     for (let i = 1; i < 8; i++) expect(CLOUD_OCTA_ALPHA[i]).toBeGreaterThan(CLOUD_OCTA_ALPHA[i - 1])
   })

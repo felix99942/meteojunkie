@@ -260,14 +260,15 @@ export const CLOUD_LAYER_RAMPS: Record<'high' | 'mid' | 'low', Rgb[]> = {
 }
 
 /**
- * Deckkraft je Achtel (1/8 … 8/8): überproportional steigend, erst hohe Achtel
- * decken — 1/8 10 %, 4/8 ~35 %, 8/8 78 %. Bewusst NIE ganz deckend
- * (Vorlage 2026-12-01): auch unter einer geschlossenen Schicht bleiben
- * Grenzen, Gelände und die Schicht darunter durchscheinend — hoch über tief
- * mischt sich so zu einem bräunlichen Ton, statt tief auszulöschen.
- * Vorher 12 … 92 %, davor linear 50 … 88 %.
+ * Deckkraft je Achtel (1/8 … 8/8), STARK gestaffelt: 1/8 und 2/8 sind kaum
+ * zu sehen (3 % / 7 %), ab 4/8 wird die Schicht deutlich, 8/8 deckt 80 %
+ * (Rückmeldung 2026-12-01: „bei 1/8 und 2/8 sollte quasi nichts zu erkennen
+ * sein … Deckkraft abgestuft, nicht nur die Farben"). Bewusst NIE ganz
+ * deckend: unter einer geschlossenen Schicht bleiben Grenzen, Gelände und die
+ * Schicht darunter durchscheinend — hoch über tief mischt sich zu Braun.
+ * Vorher 10 … 78 % (dünne Schichten zu präsent), davor 12 … 92 %.
  */
-export const CLOUD_OCTA_ALPHA = Array.from({ length: 8 }, (_, i) => 0.1 + 0.68 * (i / 7) ** 1.2)
+export const CLOUD_OCTA_ALPHA = [0.03, 0.07, 0.15, 0.25, 0.38, 0.52, 0.66, 0.8]
 
 /**
  * Deckkraft-Faktor je Schicht: hohe Bewölkung ist ein durchscheinender

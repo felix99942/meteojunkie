@@ -30,7 +30,7 @@ import {
   removeTopoLayer,
 } from '../render/globeTopo'
 import { createTileQueue, type TileQueue } from '../render/tileQueue'
-import { CLOUD_LAYER_RAMPS, globeTileSize, globeTileUrl, GLOBE_TILE_SIZE, toOcta } from '../render/globeTiles'
+import { CLOUD_LAYER_ALPHA, CLOUD_LAYER_RAMPS, CLOUD_OCTA_ALPHA, globeTileSize, globeTileUrl, GLOBE_TILE_SIZE, toOcta } from '../render/globeTiles'
 import { globeIsoUrl, prefetchVisibleTiles, registerGlobeProtocol } from '../render/globeProtocol'
 import { addWorldLabels } from '../render/worldLabels'
 import { CAP_LAT, capFillRaster, capValueRaster, PolarCapLayer } from '../render/polarCap'
@@ -1417,7 +1417,12 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
                 <div key={k} className="globe-legend-octa-row">
                   <span className="globe-legend-octa-name">{t}</span>
                   {CLOUD_LAYER_RAMPS[k].map((c, i) => (
-                    <i key={i} style={{ background: `rgb(${c.join(',')})` }} title={`${i + 1}/8`} />
+                    // Mit der echten Deckkraft: die Legende zeigt so, dass 1/8 und 2/8 kaum zu sehen sind
+                    <i
+                      key={i}
+                      style={{ background: `rgba(${c.join(',')},${(CLOUD_OCTA_ALPHA[i] * CLOUD_LAYER_ALPHA[k]).toFixed(2)})` }}
+                      title={`${i + 1}/8`}
+                    />
                   ))}
                 </div>
               ))}
