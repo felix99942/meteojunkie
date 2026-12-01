@@ -1176,22 +1176,11 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
             {freshness === 'spent' && <span className="globe-warn"> ⚠ Stand verbraucht</span>}
           </span>
         )}
-        <button
-          type="button"
-          className={`news-toggle${newsOpen ? ' is-active' : ''}`}
-          aria-pressed={newsOpen}
-          onClick={() => setNewsOpen((o) => !o)}
-          title="Aktuelle Extremereignisse weltweit: Vorhersage-Extreme aus dem ECMWF-Lauf und Meldungen des Katastrophenwarnsystems GDACS"
-        >
-          Wetternews{newsEvents ? ` · ${newsEvents.length}` : ''}
-        </button>
       </div>
 
-      {/* Laufschrift nur bei eingeschalteten Wetternews — der normale Globus bleibt ruhig */}
-      {newsOpen && news && <NewsTicker doc={news} selectedId={newsSel} onSelect={selectNews} />}
 
       <div
-        className={`radar-body${view.id === 'globe' ? ' globe-space' : ''}`}
+        className={`radar-body${view.id === 'globe' ? ' globe-space' : ''}${newsOpen && news?.articles?.articles.length ? ' has-ticker' : ''}`}
         style={{ '--star-tile': `${STAR_TILE}px` } as CSSProperties}
       >
         {view.id === 'globe' && (
@@ -1201,6 +1190,7 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
           </>
         )}
         <div className="radar-container" ref={containerRef} />
+        {newsOpen && news && <NewsTicker doc={news} onShowEvent={selectNews} />}
         {newsOpen && (
           <WeatherNewsPanel
             doc={news}
@@ -1361,6 +1351,17 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
               <input type="checkbox" checked={topo} onChange={(e) => setTopo(e.target.checked)} /> Topografie
             </label>
           </div>
+          {/* Wetternews unter den Ebenen, in der Karte statt in der Kopfleiste (Wunsch) */}
+          <button
+            type="button"
+            className={`news-toggle${newsOpen ? ' is-active' : ''}`}
+            aria-pressed={newsOpen}
+            onClick={() => setNewsOpen((o) => !o)}
+            title="Aktuelle Extremereignisse weltweit: Vorhersage-Extreme aus dem ECMWF-Lauf und Meldungen des Katastrophenwarnsystems GDACS"
+          >
+            <span className="news-toggle-dot" aria-hidden="true" />
+            Wetternews{newsEvents ? <span className="news-toggle-n">{newsEvents.length}</span> : null}
+          </button>
         </div>
           <div className="globe-readout globe-readout-top" aria-live="polite">
             {readout ? (

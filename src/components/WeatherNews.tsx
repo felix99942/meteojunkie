@@ -6,7 +6,7 @@
 // Drei Reiter: Vorhersage (ECMWF), Meldungen (GDACS), Nachrichten (Schlagzeilen aus
 // RSS-Feeds). Passende Schlagzeilen stehen zusätzlich direkt beim Ereignis.
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   agoLabel,
   allNews,
@@ -22,111 +22,106 @@ import {
 
 type Tab = 'forecast' | 'reports' | 'articles'
 
-/** So viele Schlagzeilen laufen höchstens durch (die Meldungen kommen immer alle dazu) */
-const TICKER_ARTICLES = 20
+/** So viele Schlagzeilen laufen höchstens durch, die neuesten */
+const TICKER_MAX = 20
 
 /**
- * Laufschrift unter der Kopfleiste der Modellkarten, NUR solange die Wetternews
- * eingeschaltet sind (Wunsch: der normale Globus bleibt ruhig). Darin stehen
- * die ECHTEN Nachrichten — GDACS-Meldungen und Schlagzeilen der Redaktionen —,
- * nicht die Extremwerte aus dem Modell (die bleiben in der Liste, Reiter
- * „Vorhersage"). Meldungen zuerst, nach Stufe; dann die Schlagzeilen, neueste
- * zuerst. Klick auf eine Meldung fliegt hin, Klick auf eine Schlagzeile öffnet
- * den Artikel bei der Redaktion. Überfahren hält das Band an. Der Inhalt steht
- * ZWEIMAL hintereinander, die Animation schiebt um genau eine Länge — so läuft
- * das Band nahtlos endlos. Tempo aus der Textlänge, damit lange und kurze
- * Bänder gleich schnell lesen. Mit „Bewegung reduzieren" steht es still und
- * lässt sich wischen.
+ * Laufband UNTEN IN DER KARTE, nur bei eingeschalteten Wetternews und nur mit
+ * NACHRICHTEN (Schlagzeilen der Redaktionen) — keine Modell-Extreme, keine
+ * GDACS-Meldungen (beides auf Wunsch). Ein Klick öffnet eine Kurzansicht über
+ * dem Band: Quelle, Alter, Titel, der Anreißtext des Feeds und der Link zum
+ * Artikel; passt die Schlagzeile zu einem Ereignis, fliegt ein Knopf dorthin.
+ * Solange die Kurzansicht offen ist oder die Maus darüber steht, hält das Band.
+ * Inhalt doppelt, Animation um −50 % → nahtlos endlos; Tempo aus der
+ * Textlänge (~11 Zeichen/s). „Bewegung reduzieren": Band steht, wischbar.
  */
-export function NewsTicker({
-  doc,
-  selectedId,
-  onSelect,
-}: {
-  doc: NewsDoc
-  selectedId: string | null
-  onSelect: (e: NewsEvent) => void
-}) {
+export function NewsTicker({ doc, onShowEvent }: { doc: NewsDoc; onShowEvent: (e: NewsEvent) => void }) {
+  const [openUrl, setOpenUrl] = useState<string | null>(null)
   const now = useMemo(() => Date.now(), [doc])
-  const reports = doc.gdacs?.events ?? []
-  const articles = (doc.articles?.articles ?? []).slice(0, TICKER_ARTICLES)
+  const articles = useMemo(() => (doc.articles?.articles ?? []).slice(0, TICKER_MAX), [doc])
   const eventById = useMemo(() => new Map(allNews(doc).map((e) => [e.id, e])), [doc])
-  const chars =
-    reports.reduce((n, e) => n + e.headline.length + e.kind.length + 20, 0) +
-    articles.reduce((n, a) => n + a.title.length + a.source.length + 20, 0)
-  // ~11 Zeichen je Sekunde: ruhig lesbar, ohne dass man ewig wartet
+  useEffect(() => {
+    if (!openUrl) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpenUrl(null)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [openUrl])
+  if (!articles.length) return null
+  const open = articles.find((a) => a.url === openUrl)
+  const openEvent = open?.events.map((id) => eventById.get(id)).find(Boolean)
+  const chars = articles.reduce((n, a) => n + a.title.length + a.source.length + 20, 0)
   const seconds = Math.max(25, Math.round(chars / 11))
-  if (!reports.length && !articles.length) return null
 
-  const run = (copy: number) => {
-    const tab = copy > 0 ? -1 : undefined
-    return (
-      <span className="news-ticker-run" aria-hidden={copy > 0 || undefined}>
-        {reports.map((e) => {
-          const st = HAZARD_STYLE[e.hazard]
-          return (
-            <button
-              key={e.id}
-              type="button"
-              tabIndex={tab}
-              className={`news-ticker-item news-level-${e.level}${e.id === selectedId ? ' is-selected' : ''}`}
-              onClick={() => onSelect(e)}
-              title={`GDACS · ${e.kind} · ${whenLabel(e)} · ${levelLabel(e)} — auf der Karte zeigen`}
-            >
-              <span className={`news-badge news-badge-small news-level-${e.level}`} style={{ background: st.color }}>
-                {st.glyph}
+  const run = (copy: number) => (
+    <span className="news-ticker-run" aria-hidden={copy > 0 || undefined}>
+      {articles.map((a) => {
+        const ev = a.events.map((id) => eventById.get(id)).find(Boolean)
+        return (
+          <button
+            key={a.url}
+            type="button"
+            tabIndex={copy > 0 ? -1 : undefined}
+            lang={a.lang}
+            className={`news-ticker-item${a.url === openUrl ? ' is-selected' : ''}`}
+            onClick={() => setOpenUrl((u) => (u === a.url ? null : a.url))}
+            title="Kurztext und Link anzeigen"
+          >
+            {ev && (
+              <span className="news-badge news-badge-small" style={{ background: HAZARD_STYLE[ev.hazard].color }} aria-hidden="true">
+                {HAZARD_STYLE[ev.hazard].glyph}
               </span>
-              <span className="news-ticker-kind" style={{ color: st.color }}>
-                {e.kind}
-              </span>
-              {/* „Überschwemmung: Libanon" → „Libanon", die Art steht schon davor */}
-              <span className="news-ticker-text">
-                {e.headline.startsWith(`${e.kind}: `) ? e.headline.slice(e.kind.length + 2) : e.headline}
-              </span>
-              <span className="news-ticker-when">{whenLabel(e)}</span>
-            </button>
-          )
-        })}
-        {articles.map((a) => {
-          const ev = a.events.map((id) => eventById.get(id)).find(Boolean)
-          return (
-            <a
-              key={a.url}
-              href={a.url}
-              target="_blank"
-              rel="noreferrer"
-              lang={a.lang}
-              tabIndex={tab}
-              className="news-ticker-item"
-              title={`${a.source} · ${agoLabel(a.date, now)} — Artikel bei der Redaktion öffnen`}
-            >
-              {ev && (
-                <span className="news-badge news-badge-small" style={{ background: HAZARD_STYLE[ev.hazard].color }} aria-hidden="true">
-                  {HAZARD_STYLE[ev.hazard].glyph}
-                </span>
-              )}
-              <span className="news-ticker-kind news-ticker-source">{a.source}</span>
-              <span className="news-ticker-text">{a.title}</span>
-              <span className="news-ticker-when">{agoLabel(a.date, now)} ↗</span>
-            </a>
-          )
-        })}
-      </span>
-    )
-  }
+            )}
+            <span className="news-ticker-source">{a.source}</span>
+            <span className="news-ticker-text">{a.title}</span>
+            <span className="news-ticker-when">{agoLabel(a.date, now)}</span>
+          </button>
+        )
+      })}
+    </span>
+  )
+
   return (
-    <div className="news-ticker" role="region" aria-label="Wetternews-Laufschrift">
-      <span className="news-ticker-label">
-        <span className="news-ticker-dot" aria-hidden="true" />
-        Wetternews
-      </span>
-      <div className="news-ticker-window">
-        <div className="news-ticker-track" style={{ animationDuration: `${seconds}s` }}>
-          {run(0)}
-          {run(1)}
+    <>
+      {open && (
+        <div className="news-brief" role="dialog" aria-label="Kurztext" lang={open.lang}>
+          <div className="news-brief-meta">
+            {open.source} · {agoLabel(open.date, now)}
+            <button type="button" className="news-close" onClick={() => setOpenUrl(null)} title="Schließen (Esc)">
+              ×
+            </button>
+          </div>
+          <strong className="news-brief-title">{open.title}</strong>
+          {open.summary ? <p className="news-brief-text">{open.summary}</p> : <p className="news-brief-text news-brief-none">Kein Kurztext im Feed der Redaktion.</p>}
+          <div className="news-brief-actions">
+            <a href={open.url} target="_blank" rel="noreferrer" className="news-brief-link">
+              Ganzer Artikel bei {open.source} ↗
+            </a>
+            {openEvent && (
+              <button type="button" className="news-goto" onClick={() => onShowEvent(openEvent)} title={openEvent.headline}>
+                <span className="news-badge news-badge-small" style={{ background: HAZARD_STYLE[openEvent.hazard].color }} aria-hidden="true">
+                  {HAZARD_STYLE[openEvent.hazard].glyph}
+                </span>
+                auf der Karte: {openEvent.kind}{' '}
+                {openEvent.place && openEvent.place !== 'Landesinneres' ? openEvent.place : (openEvent.country ?? '')}
+              </button>
+            )}
+          </div>
+          <span className="news-brief-url">{new URL(open.url).hostname.replace(/^www\./, '')}</span>
+        </div>
+      )}
+      <div className="news-ticker" role="region" aria-label="Nachrichten-Laufband">
+        <span className="news-ticker-label">
+          <span className="news-ticker-dot" aria-hidden="true" />
+          News
+        </span>
+        <div className="news-ticker-window">
+          <div className={`news-ticker-track${open ? ' is-paused' : ''}`} style={{ animationDuration: `${seconds}s` }}>
+            {run(0)}
+            {run(1)}
+          </div>
         </div>
       </div>
-    </div>
+    </>
   )
 }
 

@@ -851,7 +851,7 @@ in einer eigenen Zeile.
 
 ## Wetternews (seit 2026-12-01)
 
-- **Knopf „Wetternews" in der Leiste der Globusansicht** (`components/WeatherNews.tsx`,
+- **Knopf „Wetternews" in der Globusansicht** (`components/WeatherNews.tsx`,
   Marker `components/useNewsMarkers.ts`, Kern `config/news.ts` mit Tests, Daten
   `scripts/news-ingest.py` → `public/news/{forecast,gdacs,articles}.json` → R2 `news/`). Angeregt von
   headlines.aimsir.org; dort schreibt ein Sprachmodell die Texte und ERA5 ordnet ein —
@@ -887,15 +887,18 @@ in einer eigenen Zeile.
   „Landesinneres (Land)" an Land bzw. grobe Meeresnamen „… vor Land". Ländernamen
   deutsch (`NAME_DE`), Ortsnamen nur in Landessprache (Natural Earth führt keine
   Exonyme). Liste und Maske neu: `python3 scripts/build-news-places.py`.
-- **Laufschrift** (`NewsTicker`, seit 2026-12-01): ein Band unter der Kopfleiste,
-  NUR bei eingeschalteten Wetternews (auf Wunsch — der normale Globus bleibt
-  ruhig), außerhalb der Karte, damit Legende und Zeitpfeile frei bleiben. Inhalt
-  sind die ECHTEN Nachrichten, nicht die Modell-Extreme (ebenfalls auf Wunsch):
-  erst die GDACS-Meldungen (Klick fliegt hin), dann bis zu 20 Schlagzeilen,
-  neueste zuerst (Klick öffnet den Artikel). Doppelter Inhalt, Animation um
-  −50 % → nahtlos; Tempo ~11 Zeichen/s aus der Textlänge; Überfahren hält an;
-  „Bewegung reduzieren" schaltet Band und Blinkpunkt ab. Rote Marker
-  (Stufe 3) pulsieren auf der Karte.
+- **Knopf in der Karte unter den Ebenen** (Isobaren/500 hPa/…/Topografie, links
+  oben), nicht mehr in der Kopfleiste; roter Punkt, der blinkt, solange die
+  Wetternews an sind. Rote Marker (Stufe 3) pulsieren.
+- **Nachrichten-Laufband UNTEN IN DER KARTE** (`NewsTicker`), nur bei eingeschalteten
+  Wetternews und nur mit SCHLAGZEILEN (keine Modell-Extreme, keine GDACS-Meldungen —
+  auf Wunsch). Legende und Zeitpfeile rücken darüber (`.has-ticker`). Klick öffnet
+  eine Kurzansicht: Quelle, Alter, Titel, der ANREISSTEXT aus dem Feed (`summary`,
+  `teaser()` im Ingest, ~300 Zeichen an einer Wortgrenze — nur was die Redaktion
+  selbst in den Feed stellt; ORF liefert keinen) und der Link zum Artikel; passt die
+  Schlagzeile zu einem Ereignis, ein Knopf „auf der Karte". Offen oder überfahren
+  hält das Band, Esc schließt. Ein erster Anlauf als Band ÜBER der Karte störte im
+  Globus und ist raus.
 - **Klick auf Eintrag oder Marker**: Globusansicht, IFS 0,25°, passende Größe,
   Termin des Spitzenwerts, Flug zum Ort. Der Flug steht als Effekt NACH dem
   Ansichts-Effekt — beim Wechsel aus Europa/Alpen setzte der sonst die Ausgangslage

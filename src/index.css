@@ -5419,10 +5419,54 @@ button:focus-visible {
 /* ===== WETTERNEWS (Modellkarten, components/WeatherNews.tsx) =================
    Liste rechts über der Karte, unter der Zoom-Steuerung von MapLibre; Marker
    auf dem Globus. Farbe = Art des Ereignisses, Ring = Stufe. */
+.news-toggle {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px 6px 10px;
+  background: rgba(20, 21, 24, 0.82);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  color: var(--ink-secondary);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.news-toggle:hover {
+  color: var(--ink);
+  background: rgba(32, 34, 39, 0.9);
+}
 .news-toggle.is-active {
   color: var(--ink);
-  background: color-mix(in srgb, var(--accent) 22%, transparent);
-  border-color: var(--accent);
+  background: color-mix(in srgb, #b3261e 30%, rgba(20, 21, 24, 0.9));
+  border-color: color-mix(in srgb, #b3261e 70%, transparent);
+}
+/* roter „Live"-Punkt, blinkt nur, solange die Wetternews an sind */
+.news-toggle-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #e5483d;
+}
+.news-toggle.is-active .news-toggle-dot {
+  animation: news-blink 1.4s ease-in-out infinite;
+}
+@keyframes news-blink {
+  50% { opacity: 0.2; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .news-toggle.is-active .news-toggle-dot {
+    animation: none;
+  }
+}
+.news-toggle-n {
+  padding: 0 6px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.1);
+  font-size: 12px;
+  font-weight: 700;
 }
 
 .news-panel {
@@ -5696,18 +5740,26 @@ button:focus-visible {
   outline-offset: 3px;
 }
 
-/* Laufschrift unter der Kopfleiste (`NewsTicker`): eigenes Band ÜBER der Karte,
-   nicht in ihr — Legende, Zeitpfeile und Ebenen bleiben frei. Inhalt doppelt,
-   die Animation schiebt um die Hälfte (= eine Länge) → nahtlos endlos. */
+/* Nachrichten-Laufband UNTEN IN DER KARTE (`NewsTicker`), nur bei eingeschalteten
+   Wetternews. Legende und Zeitpfeile rücken darüber (`.has-ticker`). Inhalt
+   doppelt, Animation um −50 % (= eine Länge) → nahtlos endlos. */
+.radar-body.has-ticker .globe-legend {
+  bottom: 40px;
+}
+.radar-body.has-ticker .globe-arrows {
+  bottom: 46px;
+}
 .news-ticker {
+  position: absolute;
+  z-index: 6;
+  left: 0;
+  right: 0;
+  bottom: 0;
   display: flex;
   align-items: stretch;
-  height: 28px;
-  margin: 0 0 4px;
-  background: linear-gradient(90deg, rgba(14, 15, 18, 0.98), rgba(22, 24, 28, 0.98));
-  border: 1px solid var(--border);
-  border-radius: 3px;
-  overflow: hidden;
+  height: 30px;
+  background: rgba(14, 15, 18, 0.9);
+  border-top: 1px solid var(--border);
   font-size: 12.5px;
 }
 .news-ticker-label {
@@ -5715,15 +5767,14 @@ button:focus-visible {
   display: flex;
   align-items: center;
   gap: 7px;
-  padding: 0 12px 0 10px;
+  padding: 0 20px 0 10px;
   background: #b3261e;
   color: #fff;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   font-size: 11px;
-  clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
-  padding-right: 18px;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
 }
 .news-ticker-dot {
   width: 7px;
@@ -5732,15 +5783,11 @@ button:focus-visible {
   background: #fff;
   animation: news-blink 1.4s ease-in-out infinite;
 }
-@keyframes news-blink {
-  50% { opacity: 0.2; }
-}
 .news-ticker-window {
   position: relative;
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
-  /* weich ein- und ausblenden an den Rändern */
   mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent);
 }
 .news-ticker-track {
@@ -5749,6 +5796,7 @@ button:focus-visible {
   height: 100%;
   animation: news-ticker-scroll linear infinite;
 }
+.news-ticker-track.is-paused,
 .news-ticker-window:hover .news-ticker-track,
 .news-ticker-window:focus-within .news-ticker-track {
   animation-play-state: paused;
@@ -5772,11 +5820,7 @@ button:focus-visible {
   color: var(--ink);
   font: inherit;
   white-space: nowrap;
-  text-decoration: none;
   cursor: pointer;
-}
-.news-ticker-source {
-  color: var(--ink-secondary);
 }
 .news-ticker-item::after {
   content: '+++';
@@ -5790,14 +5834,12 @@ button:focus-visible {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.news-ticker-kind {
+.news-ticker-source {
+  color: #ff8a80;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   font-size: 11px;
-}
-.news-ticker-item.news-level-3 .news-ticker-text {
-  font-weight: 700;
 }
 .news-ticker-when {
   color: var(--ink-muted);
@@ -5811,6 +5853,69 @@ button:focus-visible {
   .news-ticker-window {
     overflow-x: auto;
   }
+}
+
+/* Kurzansicht einer Schlagzeile, über dem Band */
+.news-brief {
+  position: absolute;
+  z-index: 7;
+  left: 50%;
+  bottom: 38px;
+  transform: translateX(-50%);
+  width: min(540px, calc(100% - 24px));
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 14px 12px;
+  background: rgba(20, 21, 24, 0.97);
+  border: 1px solid var(--border);
+  border-left: 3px solid #b3261e;
+  border-radius: 4px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
+}
+.news-brief-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #ff8a80;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.news-brief-title {
+  font-size: 15px;
+  line-height: 1.3;
+  color: var(--ink);
+}
+.news-brief-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-secondary);
+}
+.news-brief-none {
+  font-style: italic;
+  color: var(--ink-muted);
+}
+.news-brief-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.news-brief-link {
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 13px;
+  text-decoration: none;
+}
+.news-brief-link:hover {
+  text-decoration: underline;
+}
+.news-brief-url {
+  color: var(--ink-muted);
+  font-size: 11px;
 }
 
 /* Rote Stufe pulsiert auf der Karte: ein Ring läuft nach außen und verblasst */

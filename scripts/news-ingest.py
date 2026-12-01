@@ -539,7 +539,7 @@ def fetch_feed(url: str) -> bytes:
 
 
 def parse_feed(raw: bytes) -> list[dict]:
-    """RSS 2.0, RSS 1.0/RDF (ORF) und Atom → [{title, url, date, text}]."""
+    """RSS 2.0, RSS 1.0/RDF (ORF) und Atom → [{title, url, date, text, summary}]."""
     import xml.etree.ElementTree as ET
     from email.utils import parsedate_to_datetime
     root = ET.fromstring(raw)
@@ -567,8 +567,23 @@ def parse_feed(raw: bytes) -> list[dict]:
                     pass
                 break
         if title and url:
-            out.append({'title': title, 'url': url, 'date': date, 'text': f'{title} {desc}'})
+            out.append({'title': title, 'url': url, 'date': date, 'text': f'{title} {desc}', 'summary': teaser(desc)})
     return out
+
+
+SUMMARY_CHARS = 300
+
+
+def teaser(desc: str) -> str:
+    """Anreißtext des Feeds für die Kurzansicht beim Klick: Entities aufgelöst, Leerraum
+    zusammengezogen, auf ~300 Zeichen an einer Wortgrenze gekürzt. Nur der Teaser, den die
+    Redaktion selbst in den Feed stellt — der Artikel bleibt bei ihr (Link daneben)."""
+    import html
+    t = re.sub(r'\s+', ' ', html.unescape(desc)).strip()
+    if len(t) <= SUMMARY_CHARS:
+        return t
+    cut = t[:SUMMARY_CHARS].rsplit(' ', 1)[0].rstrip(',;:–- ')
+    return cut + ' …'
 
 
 def article_cats(text: str) -> list[str]:
@@ -660,7 +675,7 @@ def articles(events: list[dict], aliases: dict, now: datetime) -> tuple[list[dic
                 continue
             found.append({'title': it['title'], 'url': it['url'], 'source': source, 'lang': lang,
                           'date': it['date'].astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%MZ'),
-                          'cats': cats, 'text': it['text']})
+                          'cats': cats, 'text': it['text'], 'summary': it['summary']})
     # Dieselbe Meldung kommt über mehrere Feeds — nach Link entdoppeln, Neueste zuerst
     uniq = {a['url']: a for a in sorted(found, key=lambda a: a['date'])}
     result = sorted(uniq.values(), key=lambda a: a['date'], reverse=True)[:MAX_ARTICLES]

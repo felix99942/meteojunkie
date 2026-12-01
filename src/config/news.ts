@@ -60,6 +60,8 @@ export interface NewsArticle {
   cats: string[]
   /** Ids der Ereignisse, zu denen die Schlagzeile passt (Ort/Region, sonst eindeutiges Land) */
   events: string[]
+  /** Anreißtext aus dem Feed (~300 Zeichen), leer wenn der Feed keinen hat; fehlt in älteren Dateien */
+  summary?: string
 }
 
 /** news/articles.json — nur geschrieben, wenn mindestens ein Feed erreichbar war */
