@@ -91,7 +91,7 @@ import {
 import { globalKeyAllowed } from '../lib/globalKeys'
 import { loadNews } from '../api/newsData'
 import { allNews, peakMs, type NewsDoc, type NewsEvent } from '../config/news'
-import { WeatherNewsPanel } from './WeatherNews'
+import { NewsTicker, WeatherNewsPanel } from './WeatherNews'
 import { useNewsMarkers } from './useNewsMarkers'
 
 const FIELD_SOURCE = 'globe-field'
@@ -390,7 +390,7 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
     else map.jumpTo({ center: [11, 38], zoom: 2 })
   }, [mapReady, view])
 
-  // Wetternews: beim ersten Öffnen laden (eine kleine Datei; danach bleibt der Stand der Sitzung)
+  // Wetternews: beim ersten Öffnen laden (kleine Dateien; danach bleibt der Stand der Sitzung)
   useEffect(() => {
     if (!newsOpen || news) return
     let cancelled = false
@@ -1186,6 +1186,9 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
           Wetternews{newsEvents ? ` · ${newsEvents.length}` : ''}
         </button>
       </div>
+
+      {/* Laufschrift nur bei eingeschalteten Wetternews — der normale Globus bleibt ruhig */}
+      {newsOpen && news && <NewsTicker doc={news} selectedId={newsSel} onSelect={selectNews} />}
 
       <div
         className={`radar-body${view.id === 'globe' ? ' globe-space' : ''}`}

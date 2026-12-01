@@ -22,6 +22,114 @@ import {
 
 type Tab = 'forecast' | 'reports' | 'articles'
 
+/** So viele Schlagzeilen laufen höchstens durch (die Meldungen kommen immer alle dazu) */
+const TICKER_ARTICLES = 20
+
+/**
+ * Laufschrift unter der Kopfleiste der Modellkarten, NUR solange die Wetternews
+ * eingeschaltet sind (Wunsch: der normale Globus bleibt ruhig). Darin stehen
+ * die ECHTEN Nachrichten — GDACS-Meldungen und Schlagzeilen der Redaktionen —,
+ * nicht die Extremwerte aus dem Modell (die bleiben in der Liste, Reiter
+ * „Vorhersage"). Meldungen zuerst, nach Stufe; dann die Schlagzeilen, neueste
+ * zuerst. Klick auf eine Meldung fliegt hin, Klick auf eine Schlagzeile öffnet
+ * den Artikel bei der Redaktion. Überfahren hält das Band an. Der Inhalt steht
+ * ZWEIMAL hintereinander, die Animation schiebt um genau eine Länge — so läuft
+ * das Band nahtlos endlos. Tempo aus der Textlänge, damit lange und kurze
+ * Bänder gleich schnell lesen. Mit „Bewegung reduzieren" steht es still und
+ * lässt sich wischen.
+ */
+export function NewsTicker({
+  doc,
+  selectedId,
+  onSelect,
+}: {
+  doc: NewsDoc
+  selectedId: string | null
+  onSelect: (e: NewsEvent) => void
+}) {
+  const now = useMemo(() => Date.now(), [doc])
+  const reports = doc.gdacs?.events ?? []
+  const articles = (doc.articles?.articles ?? []).slice(0, TICKER_ARTICLES)
+  const eventById = useMemo(() => new Map(allNews(doc).map((e) => [e.id, e])), [doc])
+  const chars =
+    reports.reduce((n, e) => n + e.headline.length + e.kind.length + 20, 0) +
+    articles.reduce((n, a) => n + a.title.length + a.source.length + 20, 0)
+  // ~11 Zeichen je Sekunde: ruhig lesbar, ohne dass man ewig wartet
+  const seconds = Math.max(25, Math.round(chars / 11))
+  if (!reports.length && !articles.length) return null
+
+  const run = (copy: number) => {
+    const tab = copy > 0 ? -1 : undefined
+    return (
+      <span className="news-ticker-run" aria-hidden={copy > 0 || undefined}>
+        {reports.map((e) => {
+          const st = HAZARD_STYLE[e.hazard]
+          return (
+            <button
+              key={e.id}
+              type="button"
+              tabIndex={tab}
+              className={`news-ticker-item news-level-${e.level}${e.id === selectedId ? ' is-selected' : ''}`}
+              onClick={() => onSelect(e)}
+              title={`GDACS · ${e.kind} · ${whenLabel(e)} · ${levelLabel(e)} — auf der Karte zeigen`}
+            >
+              <span className={`news-badge news-badge-small news-level-${e.level}`} style={{ background: st.color }}>
+                {st.glyph}
+              </span>
+              <span className="news-ticker-kind" style={{ color: st.color }}>
+                {e.kind}
+              </span>
+              {/* „Überschwemmung: Libanon" → „Libanon", die Art steht schon davor */}
+              <span className="news-ticker-text">
+                {e.headline.startsWith(`${e.kind}: `) ? e.headline.slice(e.kind.length + 2) : e.headline}
+              </span>
+              <span className="news-ticker-when">{whenLabel(e)}</span>
+            </button>
+          )
+        })}
+        {articles.map((a) => {
+          const ev = a.events.map((id) => eventById.get(id)).find(Boolean)
+          return (
+            <a
+              key={a.url}
+              href={a.url}
+              target="_blank"
+              rel="noreferrer"
+              lang={a.lang}
+              tabIndex={tab}
+              className="news-ticker-item"
+              title={`${a.source} · ${agoLabel(a.date, now)} — Artikel bei der Redaktion öffnen`}
+            >
+              {ev && (
+                <span className="news-badge news-badge-small" style={{ background: HAZARD_STYLE[ev.hazard].color }} aria-hidden="true">
+                  {HAZARD_STYLE[ev.hazard].glyph}
+                </span>
+              )}
+              <span className="news-ticker-kind news-ticker-source">{a.source}</span>
+              <span className="news-ticker-text">{a.title}</span>
+              <span className="news-ticker-when">{agoLabel(a.date, now)} ↗</span>
+            </a>
+          )
+        })}
+      </span>
+    )
+  }
+  return (
+    <div className="news-ticker" role="region" aria-label="Wetternews-Laufschrift">
+      <span className="news-ticker-label">
+        <span className="news-ticker-dot" aria-hidden="true" />
+        Wetternews
+      </span>
+      <div className="news-ticker-window">
+        <div className="news-ticker-track" style={{ animationDuration: `${seconds}s` }}>
+          {run(0)}
+          {run(1)}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 /** „01.12. 14:05" aus einem ISO-Zeitstempel — die Dateien können verschieden alt sein */
 function stamp(iso: string): string {
   return `${iso.slice(8, 10)}.${iso.slice(5, 7)}. ${iso.slice(11, 16)}`

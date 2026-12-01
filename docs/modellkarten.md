@@ -887,6 +887,15 @@ in einer eigenen Zeile.
   „Landesinneres (Land)" an Land bzw. grobe Meeresnamen „… vor Land". Ländernamen
   deutsch (`NAME_DE`), Ortsnamen nur in Landessprache (Natural Earth führt keine
   Exonyme). Liste und Maske neu: `python3 scripts/build-news-places.py`.
+- **Laufschrift** (`NewsTicker`, seit 2026-12-01): ein Band unter der Kopfleiste,
+  NUR bei eingeschalteten Wetternews (auf Wunsch — der normale Globus bleibt
+  ruhig), außerhalb der Karte, damit Legende und Zeitpfeile frei bleiben. Inhalt
+  sind die ECHTEN Nachrichten, nicht die Modell-Extreme (ebenfalls auf Wunsch):
+  erst die GDACS-Meldungen (Klick fliegt hin), dann bis zu 20 Schlagzeilen,
+  neueste zuerst (Klick öffnet den Artikel). Doppelter Inhalt, Animation um
+  −50 % → nahtlos; Tempo ~11 Zeichen/s aus der Textlänge; Überfahren hält an;
+  „Bewegung reduzieren" schaltet Band und Blinkpunkt ab. Rote Marker
+  (Stufe 3) pulsieren auf der Karte.
 - **Klick auf Eintrag oder Marker**: Globusansicht, IFS 0,25°, passende Größe,
   Termin des Spitzenwerts, Flug zum Ort. Der Flug steht als Effekt NACH dem
   Ansichts-Effekt — beim Wechsel aus Europa/Alpen setzte der sonst die Ausgangslage

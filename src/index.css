@@ -5696,6 +5696,145 @@ button:focus-visible {
   outline-offset: 3px;
 }
 
+/* Laufschrift unter der Kopfleiste (`NewsTicker`): eigenes Band ÜBER der Karte,
+   nicht in ihr — Legende, Zeitpfeile und Ebenen bleiben frei. Inhalt doppelt,
+   die Animation schiebt um die Hälfte (= eine Länge) → nahtlos endlos. */
+.news-ticker {
+  display: flex;
+  align-items: stretch;
+  height: 28px;
+  margin: 0 0 4px;
+  background: linear-gradient(90deg, rgba(14, 15, 18, 0.98), rgba(22, 24, 28, 0.98));
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  overflow: hidden;
+  font-size: 12.5px;
+}
+.news-ticker-label {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 12px 0 10px;
+  background: #b3261e;
+  color: #fff;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: 11px;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+  padding-right: 18px;
+}
+.news-ticker-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #fff;
+  animation: news-blink 1.4s ease-in-out infinite;
+}
+@keyframes news-blink {
+  50% { opacity: 0.2; }
+}
+.news-ticker-window {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  /* weich ein- und ausblenden an den Rändern */
+  mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+}
+.news-ticker-track {
+  display: flex;
+  width: max-content;
+  height: 100%;
+  animation: news-ticker-scroll linear infinite;
+}
+.news-ticker-window:hover .news-ticker-track,
+.news-ticker-window:focus-within .news-ticker-track {
+  animation-play-state: paused;
+}
+@keyframes news-ticker-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.news-ticker-run {
+  display: flex;
+  align-items: center;
+}
+.news-ticker-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 100%;
+  padding: 0 14px;
+  border: none;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+}
+.news-ticker-source {
+  color: var(--ink-secondary);
+}
+.news-ticker-item::after {
+  content: '+++';
+  margin-left: 14px;
+  color: var(--ink-muted);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+.news-ticker-item:hover .news-ticker-text,
+.news-ticker-item.is-selected .news-ticker-text {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.news-ticker-kind {
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 11px;
+}
+.news-ticker-item.news-level-3 .news-ticker-text {
+  font-weight: 700;
+}
+.news-ticker-when {
+  color: var(--ink-muted);
+  font-size: 11.5px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .news-ticker-track,
+  .news-ticker-dot {
+    animation: none;
+  }
+  .news-ticker-window {
+    overflow-x: auto;
+  }
+}
+
+/* Rote Stufe pulsiert auf der Karte: ein Ring läuft nach außen und verblasst */
+.news-marker.news-level-3::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  color: #f2f2ef;
+  animation: news-pulse 2s ease-out infinite;
+  pointer-events: none;
+}
+@keyframes news-pulse {
+  from { transform: scale(1); opacity: 0.9; }
+  to { transform: scale(2.6); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .news-marker.news-level-3::after {
+    animation: none;
+    opacity: 0;
+  }
+}
+
 /* ===== HANDY-ANSICHT ========================================================
    ALLES hier gilt NUR unter 760 px Breite (`PHONE_MAX_PX` in
    lib/useIsPhone.ts) — die Desktop-Ansicht bleibt dadurch unberührt. Wer eine
