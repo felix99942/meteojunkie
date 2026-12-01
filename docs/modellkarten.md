@@ -409,11 +409,12 @@
   (`encoding: 'rgb3'`, R = mittel, G = hoch, B = tief, 255 = kein Wert),
   angezeigt als DREI HALBTRANSPARENTE FLÄCHEN, je Schicht EIN Farbton (hoch
   rot → orange, mittel grün, tief blau), die STÄRKE in ACHTELN als Leiter von
-  dunkler zu heller (`CLOUD_LAYER_RAMPS`), Deckkraft `CLOUD_OCTA_ALPHA`
+  hell/blass (wenig) zu DUNKEL/satt (viel, wie bei der Gesamtbewölkung)
+  (`CLOUD_LAYER_RAMPS`), Deckkraft `CLOUD_OCTA_ALPHA`
   STARK gestaffelt 3/7/15/25/38/52/66/80 % (1/8 und 2/8 sind auf Wunsch kaum
   zu sehen, erst höhere Achtel decken; eine Zwischenfassung mit 10 … 78 % war
   bei dünner Bewölkung „immer noch zu viel") mal einem Faktor je
-  Schicht `CLOUD_LAYER_ALPHA` (hoch 0,8, mittel 0,9, tief 1) — auch eine
+  Schicht `CLOUD_LAYER_ALPHA` (hoch 0,5, mittel 0,85, tief 1 — hoch ist ein Schleier, durch den man auf mittel und tief sieht) — auch eine
   geschlossene Schicht deckt NIE ganz, hoch über tief mischt sich zu Braun.
   **Stand 2026-12-01 nach Fotovorlage des Nutzers** (eine „EZ Wolken"-Karte):
   vorher Pastelltöne bis 92 % Deckkraft und hoch GRÜN / mittel ROT — die Karte

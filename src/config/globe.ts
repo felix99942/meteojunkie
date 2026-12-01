@@ -585,7 +585,7 @@ export const GLOBE_VARIABLES: GlobeVariable[] = [
     group: 'Wolken & Gewitter',
     label: 'Wolkenschichten',
     title:
-      'Bedeckung je Höhe in Achteln als drei halbtransparente Flächen: hoch = rot/orange, mittel = grün, tief = blau — je mehr Achtel, desto heller und kräftiger. Übereinander gestapelt wie von oben gesehen (tief unten, hoch oben); dünne Schichten bleiben durchscheinend, und auch eine geschlossene Schicht lässt Karte und tiefere Schichten durchscheinen.',
+      'Bedeckung je Höhe in Achteln als drei halbtransparente Flächen: hoch = orange/rot, mittel = grün, tief = blau — je mehr Achtel, desto dunkler und deckender (hohe Bewölkung bleibt ein durchsichtiger Schleier). Übereinander gestapelt wie von oben gesehen (tief unten, hoch oben); dünne Schichten bleiben durchscheinend, und auch eine geschlossene Schicht lässt Karte und tiefere Schichten durchscheinen.',
     scale: TCC_GREY,
     decimals: 0,
     legendEvery: 1,

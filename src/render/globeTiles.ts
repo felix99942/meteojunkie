@@ -236,16 +236,19 @@ export function colorizeTile(
 
 type Rgb = readonly [number, number, number]
 
-function ramp(dark: Rgb, bright: Rgb): Rgb[] {
+function ramp(few: Rgb, many: Rgb): Rgb[] {
   return Array.from({ length: 8 }, (_, i) => {
     const t = i / 7
-    return [0, 1, 2].map((k) => Math.round(dark[k] + (bright[k] - dark[k]) * t)) as unknown as Rgb
+    return [0, 1, 2].map((k) => Math.round(few[k] + (many[k] - few[k]) * t)) as unknown as Rgb
   })
 }
 
 /**
- * Je Schicht EINE Farbe in acht Stufen, 1/8 … 8/8: dunkler bis heller, immer im
- * selben Farbton (hoch rot → orange, mittel grün, tief blau).
+ * Je Schicht EINE Farbe in acht Stufen, 1/8 … 8/8: von hell und blass zu DUNKEL
+ * und satt — mehr Bewölkung = dunkler, wie bei der Gesamtbewölkung (Rückmeldung
+ * 2026-12-01). Immer im selben Farbton (hoch orange → rot, mittel grün, tief blau);
+ * zusammen mit der gestaffelten Deckkraft (`CLOUD_OCTA_ALPHA`) wird eine
+ * dichte Schicht dunkel UND deckend, eine dünne blass und durchsichtig.
  * Nur die Deckkraft zu staffeln reichte nicht — auf der dunklen Karte sahen
  * 3/8 und 6/8 fast gleich aus, die Stärke der Schicht war nicht zu lesen
  * (Rückmeldung). Achtel, weil so Bedeckung gemeldet und gelesen wird.
@@ -254,9 +257,9 @@ function ramp(dark: Rgb, bright: Rgb): Rgb[] {
  * 8/8 die Karte wie eine helle Decke zu, und hoch über tief sah man nur noch hoch.
  */
 export const CLOUD_LAYER_RAMPS: Record<'high' | 'mid' | 'low', Rgb[]> = {
-  high: ramp([195, 62, 46], [245, 145, 60]),
-  mid: ramp([50, 140, 66], [115, 210, 105]),
-  low: ramp([40, 88, 205], [75, 140, 255]),
+  high: ramp([255, 196, 120], [200, 52, 30]),
+  mid: ramp([175, 235, 160], [28, 135, 48]),
+  low: ramp([160, 205, 255], [22, 70, 215]),
 }
 
 /**
@@ -272,11 +275,12 @@ export const CLOUD_OCTA_ALPHA = [0.03, 0.07, 0.15, 0.25, 0.38, 0.52, 0.66, 0.8]
 
 /**
  * Deckkraft-Faktor je Schicht: hohe Bewölkung ist ein durchscheinender
- * Schleier (Zirrus), tiefe die dichte Decke. Ohne den Faktor überdeckte eine
- * geschlossene hohe Schicht die tiefe darunter fast ganz; so mischt sie sich
- * wie in der Vorlage zu Braun (8/8 hoch ~62 %, mittel ~70 %, tief 78 %).
+ * Schleier (Zirrus), tiefe die dichte Decke. Hoch bleibt auch bei 8/8 bei
+ * ~40 %, damit man wie in der Vorlage auf mittlere und tiefe Schichten
+ * DURCHSIEHT (Rückmeldung 2026-12-01; mit 0,8 verdeckte eine geschlossene
+ * hohe Schicht noch alles darunter). 8/8: hoch ~40 %, mittel ~68 %, tief 80 %.
  */
-export const CLOUD_LAYER_ALPHA: Record<'high' | 'mid' | 'low', number> = { high: 0.8, mid: 0.9, low: 1 }
+export const CLOUD_LAYER_ALPHA: Record<'high' | 'mid' | 'low', number> = { high: 0.5, mid: 0.85, low: 1 }
 
 /** Bedeckung in % → Achtel (0…8), wie in der Synop-Meldung gerundet. */
 export function toOcta(percent: number): number {

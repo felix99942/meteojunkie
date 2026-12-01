@@ -221,12 +221,12 @@ describe('Wolkenschichten', () => {
     for (let i = 1; i < 8; i++) expect(CLOUD_OCTA_ALPHA[i]).toBeGreaterThan(CLOUD_OCTA_ALPHA[i - 1])
   })
 
-  it('interpoliert zwischen den Achtelstufen stufenlos', () => {
+  it('interpoliert zwischen den Achtelstufen stufenlos (mehr Achtel = dunkler)', () => {
     const [r2] = pixel(fill(25, 0, 0)) // 2/8
     const [r3] = pixel(fill(37, 0, 0)) // knapp 3/8
     const [r4] = pixel(fill(50, 0, 0)) // 4/8
-    expect(r3).toBeGreaterThan(r2)
-    expect(r3).toBeLessThan(r4)
+    expect(r3).toBeLessThan(r2)
+    expect(r3).toBeGreaterThan(r4)
   })
 
   it('blendet unter 1/8 weich aus statt hart abzubrechen', () => {
@@ -247,10 +247,13 @@ describe('Wolkenschichten', () => {
     expect(p6[1]).toBeGreaterThan(p6[2])
   })
 
-  it('stapelt halbtransparent: hoch liegt über mittel, deckt aber nicht voll', () => {
-    const [r, g, , a] = pixel(fill(40, 100, 0))
-    expect(r).toBeGreaterThan(g) // hoch (rot/orange) obenauf
-    expect(g).toBeGreaterThan(100) // mittel (grün) scheint durch
-    expect(a).toBeLessThan(255)
+  it('stapelt halbtransparent: hohe Bewölkung ist ein Schleier, mittel scheint durch', () => {
+    const both = pixel(fill(100, 100, 0)) // mittel 8/8 unter hoch 8/8
+    const midOnly = pixel(fill(100, 0, 0))
+    const highOnly = pixel(fill(0, 100, 0))
+    expect(both[0]).toBeGreaterThan(midOnly[0]) // hoch färbt rötlich ein …
+    expect(both[1]).toBeGreaterThan(highOnly[1] + 30) // … aber das Grün darunter bleibt deutlich
+    expect(highOnly[3]).toBeLessThan(0.5 * 255) // hoch allein deckt auch bei 8/8 unter 50 %
+    expect(both[3]).toBeLessThan(255)
   })
 })
