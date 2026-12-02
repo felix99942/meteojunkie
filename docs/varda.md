@@ -28,6 +28,18 @@
   Deploy fasst `nwp/varda` nicht an (seine Liste nennt die Modelle einzeln).
   Modell-Repository samt zwei uv-Umgebungen liegt in `~/varda-test`
   (`VARDA_HOME`), Zwischendateien in `/var/tmp/varda-run` auf `/`.
+  **Speicher ist der Engpass, nicht die GPU** (seit 2026-12-02): ein Lauf belegt
+  gemessen 24–27 GB RAM plus 3–8 GB Swap, der Laptop hat 30 + 7 GB. Am 02.12. lief
+  daneben ein 12-GB-Python-Prozess (ein lokaler ECMWF-Ingest-Test), der Kernel schoss
+  Varda um 09:03 UTC ab, und weil systemd nach einem OOM standardmässig die ganze Unit
+  beendet (`OOMPolicy=stop`), griff nicht einmal der zweite Versuch — der 06-UTC-Lauf
+  fiel aus. Jetzt: `OOMPolicy=continue` im Dienst (per Mini-Dienst mit `MemoryMax`
+  geprüft: mit `continue` läuft das Skript nach dem Abschuss weiter, ohne endet die
+  Unit sofort) und `varda-cron.sh` wartet vor JEDEM Versuch, bis RAM + freier Swap
+  ≥ `VARDA_MIN_MEM_GB` (28) sind, höchstens 30 min, dann trotzdem. Der zweite Versuch
+  kommt dadurch auch nach einem OOM. `TimeoutStartSec` 3 → 4 h. Der Weck-Dienst
+  (`varda-wake.service`, 150 min) ist unverändert — nachts läuft daneben nichts, die
+  Speicherwartezeit greift dort praktisch nie.
   **Drei Abweichungen von den Vorgaben des Modell-Repositorys, alle gemessen
   nötig**: PyTorch cu128 statt cu124 (RTX 5090 = sm_120), Ein-GPU-Runner statt
   `runner.parallel` (sonst „Default process group has not been initialized"),

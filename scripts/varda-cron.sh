@@ -46,16 +46,39 @@ if [[ $# -eq 0 ]]; then
   done
 fi
 
+# SPEICHER: Varda braucht gemessen 24–27 GB RAM plus 3–8 GB Swap, der Laptop hat
+# 30 + 7 GB — es bleibt kaum Luft. Am 02.12.2026 lief daneben ein 12-GB-Prozess,
+# der Kernel schoss Varda ab (OOM), und der Termin fiel aus. Deshalb vor JEDEM
+# Versuch warten, bis RAM + freier Swap reichen (höchstens 30 min, dann trotzdem —
+# lieber ein Versuch als keiner). Dass das Skript den Abschuss überhaupt überlebt
+# und erneut versuchen kann, macht `OOMPolicy=continue` im Dienst: sonst beendet
+# systemd nach einem OOM die ganze Unit samt diesem Skript.
+VARDA_MIN_MEM_GB="${VARDA_MIN_MEM_GB:-28}"
+mem_gb() { awk '/^(MemAvailable|SwapFree):/ { kb += $2 } END { print int(kb / 1048576) }' /proc/meminfo; }
+wait_for_memory() {
+  for _ in $(seq 30); do
+    (( $(mem_gb) >= VARDA_MIN_MEM_GB )) && return 0
+    echo "nur $(mem_gb) GB frei (RAM + Swap), Varda braucht ~$VARDA_MIN_MEM_GB — warte"
+    sleep 60
+  done
+  echo "nach 30 min nur $(mem_gb) GB frei — versuche es trotzdem"
+}
+run_varda() {
+  wait_for_memory
+  "$VARDA_HOME/.venv-fc/bin/python" scripts/varda-ingest.py "$@"
+}
+
 # Erzeugungszeit statt Laufkennung: ein neu gerechneter Lauf mit derselben
 # Kennung (vorher nur ein Probelauf mit --lead 12) muss trotzdem hoch
 stamp() { grep -o '"generated":"[^"]*"' public/nwp/varda/meta.json 2>/dev/null || true; }
 before=$(stamp)
 # Ein zweiter Versuch nach 5 Minuten: scheitert der Abruf einmal (Analyse doch
-# noch lückenhaft, Netz kurz weg), fiele sonst der ganze Termin aus
-if ! "$VARDA_HOME/.venv-fc/bin/python" scripts/varda-ingest.py "$@"; then
+# noch lückenhaft, Netz kurz weg) oder schiesst der Kernel den Lauf ab, fiele sonst
+# der ganze Termin aus. Vor dem zweiten Versuch wird wieder auf Speicher gewartet.
+if ! run_varda "$@"; then
   echo "Lauf gescheitert — zweiter Versuch in 5 Minuten"
   sleep 300
-  "$VARDA_HOME/.venv-fc/bin/python" scripts/varda-ingest.py "$@"
+  run_varda "$@"
 fi
 after=$(stamp)
 
