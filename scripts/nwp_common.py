@@ -58,6 +58,7 @@ wären die Kerne bei 63,5 geklemmt. Die Stufe steht als `step` in meta.json.
 
 from __future__ import annotations
 
+import http.client
 import io
 import json
 import shutil
@@ -196,12 +197,27 @@ def http_get(url: str, rng: tuple[int, int] | None = None, tries: int = 8, deadl
                     if time.monotonic() - t0 > deadline:
                         raise TimeoutError('Gesamtfrist überschritten')
                 return b''.join(chunks)
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+        # http.client.HTTPException deckt den mitten im Abruf abgerissenen Datenstrom
+        # (IncompleteRead) ab — der riss vorher sofort den ganzen Ingest ab.
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException) as e:
             if isinstance(e, urllib.error.HTTPError) and e.code == 404:
                 raise Missing(url) from e
             if attempt == tries - 1:
                 raise
-            time.sleep(0.5 * (attempt + 1))
+            # Wachsende Pause bis 30 s (zusammen ~90 s statt vorher ~14 s): am
+            # 02.12.2026 scheiterte der 00-UTC-Lauf im Deploy um 07:40 UTC, genau als
+            # ECMWF ihn freigab und alle Welt ihn abholte — lokal lief derselbe Lauf
+            # eine Stunde später in 263 s durch. Ein Feld, das acht kurze Versuche
+            # nicht bekam, kostete den GANZEN Lauf.
+            pause = min(2 ** attempt, 30)
+            if isinstance(e, urllib.error.HTTPError) and e.code in (429, 503):
+                try:
+                    pause = max(pause, min(float(e.headers.get('Retry-After', 0)), 60))
+                except ValueError:
+                    pass
+            print(f'    Neuversuch {attempt + 1}/{tries - 1} in {pause:.0f} s: {type(e).__name__} {e}'[:200],
+                  file=sys.stderr, flush=True)
+            time.sleep(pause)
     raise RuntimeError('unreachable')
 
 

@@ -103,6 +103,16 @@
   nach seinem Ingest** nach R2 (`… sofort nach R2`), nicht erst am Ende — nur
   bei Nicht-Push-Läufen, weil ein Push das Datenformat ändern kann und die
   passende App erst am Ende hinausgeht. ICON hängt weiter am Cron.
+  **Der Auslöser kommt GENAU zur Freigabe — dann ist data.ecmwf.int am
+  vollsten** (02.12.2026: Dispatch 07:35 UTC, Ingest kroch 17,5 min und brach
+  mit Exit 1 ab; derselbe Lauf lokal um 09 UTC in 263 s fehlerfrei). In Actions
+  stand der Schritt trotzdem auf „success" (`continue-on-error`) — erkennbar nur
+  daran, dass „im Cache ablegen"/„sofort nach R2" übersprungen wurden. Seitdem
+  wartet `http_get` (`nwp_common.py`) bis zu ~90 s statt ~14 s (wachsende Pause
+  bis 30 s, `Retry-After` bei 429/503), wiederholt auch abgerissene Ströme
+  (`http.client.HTTPException`/`IncompleteRead`, vorher sofortiger Abbruch) und
+  schreibt jeden Neuversuch ins Protokoll. Scheitert es trotzdem, holt der
+  zweite Versuch des Workers (75 min später) den Lauf.
   **Wertebilder statt Farbbilder**: je Pixel ein 16-Bit-Code in R (hoch) und
   G (tief), `wert = lo + (code − 1) · step`, 0 = kein Wert; `lo`/`step` je
   Größe für ALLE Modelle gleich (`nwp_common.VARIABLES`), damit die
