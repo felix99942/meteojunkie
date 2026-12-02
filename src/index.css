@@ -809,6 +809,16 @@ button:focus-visible {
   display: block;
 }
 
+/* Gezoomt: Ziehen verschiebt den Ausschnitt */
+.skewt-canvas.is-zoomed {
+  cursor: grab;
+  touch-action: none;
+}
+
+.skewt-canvas.is-zoomed:active {
+  cursor: grabbing;
+}
+
 /* QUELLEN der Sondierung: Vorhersage (Akzentblau, wie die Modellwahl) und
    Messung (das Weiss der Messkurve). Dieselben zwei Farben tragen der
    Umschalter, die Kennzeile darunter und die Tabellenspalte — so ist an jeder

@@ -11,6 +11,7 @@ import {
   SELECTABLE_MODELS,
 } from '../config/models'
 import { MAP_ENABLED } from '../config/features'
+import { supportsPressureLevels } from '../config/levels'
 import { getColorScale } from '../config/colorscales'
 import {
   getVariable,
@@ -265,7 +266,16 @@ export function PanelHeader({ index, panel }: { index: number; panel: PanelConfi
             {/* Nach SKALA gruppiert wie in der Verifikation und im
                 klassischen Meteogramm — eine flache Registry-Liste stellte
                 AROME neben ARPEGE und IFS neben GFS. */}
-            {groupModelsByScale([...SELECTABLE_MODELS]).map((group) => (
+            {/* Im Soundings-Bereich NUR Modelle mit Druckleveln (gemessen, siehe
+                config/levels.ts) — die übrigen hätten nur „n. v." gezeigt. Ein
+                schon gewähltes bleibt sichtbar, damit man es abwählen kann. */}
+            {groupModelsByScale(
+              isProfile
+                ? SELECTABLE_MODELS.filter(
+                    (m) => supportsPressureLevels(m.id) || panel.models.includes(m.id),
+                  )
+                : [...SELECTABLE_MODELS],
+            ).map((group) => (
               <Fragment key={group.scale}>
                 <span className="model-picker-group label-muted" title={SCALE_HINTS[group.scale]}>
                   {SCALE_LABELS[group.scale]}

@@ -105,6 +105,23 @@
   null bei HTTP 200 — die Falle aus SPEC §6): `geosphere_arome_austria`,
   `meteoswiss_icon_ch1`, `meteoswiss_icon_ch2`; bei den ICON-CH deckt sich das
   mit dem Ensemble-Befund. Nicht erneut aus der Doku ergänzen.
+  **Die Modellauswahl im Soundings-Bereich zeigt NUR diese Modelle**
+  (`PanelHeader.tsx`, seit 2026-12-02 auf Wunsch): die übrigen standen dort
+  wählbar und lieferten nur „n. v.". Ein schon gewähltes (z. B. aus einem
+  Preset) bleibt sichtbar, damit man es abwählen kann.
+- **ZOOM im Skew-T** (`zoomGeometry`/`clampZoom` in `render/skewt.ts`, Test
+  `skewtZoom.test.ts`, seit 2026-12-02 auf Wunsch): Mausrad am Zeiger (bis 8×),
+  Ziehen verschiebt, Doppelklick oder der Knopf „Zoom n× ✕" neben θe/Hodograf
+  setzt zurück. Das Diagramm ist in (T, ln p) AFFIN, ein echter Zoom ist darum
+  nur ein kleinerer Druck- und Temperaturbereich bei UNVERÄNDERTER Schräge —
+  der Test prüft für beliebige Punkte, dass alles gleichmässig um die Mitte
+  vergrössert wird. Zwei Stellen hingen still am Bildausschnitt und hätten im
+  Zoom andere Linien gezeigt: die Feuchtadiabaten starteten bei `g.pMax` (jetzt
+  fest bei 1050 hPa) und die Kurven/Windfahnen/θe-Bänder waren nicht auf die
+  Plotfläche begrenzt. Gitter wird im Zoom dichter (Isothermen 10/5/2 K,
+  Isobaren 50/25/10 hPa). Der Ausschnitt bleibt beim Zeit- und Ortswechsel
+  stehen — man zoomt auf eine Schicht, um sie über die Zeit zu verfolgen. Kein
+  Pinch-Zoom am Handy (dort ist der Bereich ohnehin noch nicht angepasst).
 - **Das Profil beginnt am BODEN, nicht bei 1000 hPa** (`SurfacePoint` +
   `columnFromProfile` in `lib/sounding.ts`, Tests in `sounding.test.ts`):
   Open-Meteo besetzt die Drucklevel AUCH unterhalb der Modelloberfläche — dort

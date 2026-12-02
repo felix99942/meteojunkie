@@ -40,12 +40,18 @@ import {
   drawSkewTBackground,
   drawThetaEColumn,
   drawWindBarb,
+  clampZoom,
   makeGeometry,
+  pInView,
   WETBULB_LINE,
+  ZOOM_MAX,
+  ZOOM_NONE,
+  zoomGeometry,
   xFromTP,
   yFromP,
   type HodoPoint,
   type SkewTGeometry,
+  type SkewTZoom,
 } from '../render/skewt'
 import { useWorkbench, type PanelConfig } from '../state/workbench'
 
@@ -172,6 +178,10 @@ function strokeColumnLine(
   lineWidth = 2,
 ): void {
   ctx.save()
+  // Auf die Plotfläche begrenzt: im Zoom laufen die Kurven sonst über die Achsen.
+  ctx.beginPath()
+  ctx.rect(g.left, g.top, g.width, g.height)
+  ctx.clip()
   ctx.strokeStyle = color
   ctx.lineWidth = lineWidth
   ctx.setLineDash(linedash)
@@ -236,6 +246,14 @@ export function SkewTPanel({ panel }: { panel: PanelConfig }) {
   // ein Sounding aufschlägt, und seit die Grenze zur Karte ziehbar ist, hat
   // das Diagramm den Platz dafür. Ausblenden bleibt möglich.
   const [showParams, setShowParams] = useState(true)
+  /**
+   * Ausschnitt (Mausrad am Zeiger, Ziehen verschiebt, Doppelklick zurück).
+   * Bleibt beim Zeit- und Ortswechsel stehen: man zoomt auf eine Schicht, um
+   * sie über die Zeit zu verfolgen.
+   */
+  const [zoom, setZoom] = useState<SkewTZoom>(ZOOM_NONE)
+  /** Volle Geometrie der letzten Zeichnung — die Mausbedienung rechnet darauf. */
+  const baseGeomRef = useRef<SkewTGeometry | null>(null)
   const [showInfo, setShowInfo] = useState(false)
   const closeInfo = useCallback(() => setShowInfo(false), [])
   const [showHodo, setShowHodo] = useState(false)
@@ -436,7 +454,9 @@ export function SkewTPanel({ panel }: { panel: PanelConfig }) {
       // Die θe-Spalte nimmt dem Diagramm Breite weg — sie steht ZWISCHEN
       // Diagramm und Windfiedern, damit beide ihre Druckachse behalten.
       const teW = showThetaE ? THETAE_W : 0
-      const g = makeGeometry(38, 8, w - 38 - 44 - teW, h - 8 - 22)
+      const base = makeGeometry(38, 8, w - 38 - 44 - teW, h - 8 - 22)
+      baseGeomRef.current = base
+      const g = zoomGeometry(base, zoom)
       drawSkewTBackground(ctx, g, DEFAULT_SKEWT_THEME)
 
       const sounds = soundingsRef.current
@@ -540,6 +560,7 @@ export function SkewTPanel({ panel }: { panel: PanelConfig }) {
         // also ohne die unterirdischen Level und mit dem Bodenwind zuunterst.
         let lastBarbY = Infinity
         for (let i = 0; i < col.p.length; i++) {
+          if (!pInView(g, col.p[i])) continue
           const y = yFromP(g, col.p[i])
           if (Math.abs(y - lastBarbY) < (gap ?? BARB_MIN_GAP)) continue
           const u = col.u[i]
@@ -572,7 +593,62 @@ export function SkewTPanel({ panel }: { panel: PanelConfig }) {
     showCin,
     obsColumn,
     source,
+    zoom,
   ])
+
+  // Zoom per Mausrad am Zeiger: der Punkt unter der Maus bleibt stehen. Als
+  // nativer Listener, weil React `wheel` passiv anmeldet und preventDefault
+  // dann nicht wirkt — die Seite scrollte mit.
+  useEffect(() => {
+    const el = containerRef.current
+    if (!el) return
+    const onWheel = (e: WheelEvent) => {
+      const base = baseGeomRef.current
+      if (!base) return
+      const r = el.getBoundingClientRect()
+      const mx = e.clientX - r.left
+      const my = e.clientY - r.top
+      if (mx < base.left || mx > base.left + base.width || my < base.top || my > base.top + base.height) return
+      e.preventDefault()
+      setZoom((z0) => {
+        const z = clampZoom(z0)
+        const k = Math.min(ZOOM_MAX, Math.max(1, z.k * Math.exp(-e.deltaY * 0.0015)))
+        if (k === z.k) return z0
+        // Zeigerposition als Anteil der VOLLEN Fläche, dann Mitte so legen,
+        // dass er im neuen Ausschnitt an derselben Stelle steht.
+        const px = (mx - base.left) / base.width
+        const py = (my - base.top) / base.height
+        const ux = z.fx + (px - 0.5) / z.k
+        const uy = z.fy + (py - 0.5) / z.k
+        return clampZoom({ k, fx: ux - (px - 0.5) / k, fy: uy - (py - 0.5) / k })
+      })
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [])
+
+  // Ziehen verschiebt den Ausschnitt (nur gezoomt).
+  const dragRef = useRef<{ x: number; y: number; z: SkewTZoom } | null>(null)
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (zoom.k <= 1 || e.button !== 0) return
+    dragRef.current = { x: e.clientX, y: e.clientY, z: zoom }
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current
+    const base = baseGeomRef.current
+    if (!d || !base) return
+    setZoom(
+      clampZoom({
+        k: d.z.k,
+        fx: d.z.fx - (e.clientX - d.x) / (base.width * d.z.k),
+        fy: d.z.fy - (e.clientY - d.y) / (base.height * d.z.k),
+      }),
+    )
+  }
+  const onPointerUp = () => {
+    dragRef.current = null
+  }
 
   // Hodograf in sein Overlay zeichnen (nur wenn geöffnet)
   useEffect(() => {
@@ -685,7 +761,16 @@ export function SkewTPanel({ panel }: { panel: PanelConfig }) {
 
   return (
     <div className={`skewt is-${source}${showThetaE ? ' has-thetae' : ''}`}>
-      <div ref={containerRef} className="skewt-canvas">
+      <div
+        ref={containerRef}
+        className={`skewt-canvas${zoom.k > 1 ? ' is-zoomed' : ''}`}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onDoubleClick={() => setZoom(ZOOM_NONE)}
+        title={zoom.k > 1 ? 'Ziehen verschiebt · Mausrad zoomt · Doppelklick: ganzes Diagramm' : 'Mausrad: hineinzoomen'}
+      >
         <canvas ref={canvasRef} />
       </div>
       {blocker && <div className="panel-placeholder skewt-blocker">{blocker}</div>}
@@ -857,6 +942,16 @@ export function SkewTPanel({ panel }: { panel: PanelConfig }) {
           >
             Hodograf
           </button>
+          {zoom.k > 1 && (
+            <button
+              type="button"
+              className="skewt-layer-btn"
+              onClick={() => setZoom(ZOOM_NONE)}
+              title="Zoom aufheben — ganzes Diagramm (auch per Doppelklick)"
+            >
+              Zoom {zoom.k.toFixed(1).replace('.', ',')}× ✕
+            </button>
+          )}
         </div>
       </div>
 

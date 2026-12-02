@@ -40,6 +40,55 @@ export function makeGeometry(
   return { left, top, width, height, pMin: 100, pMax: 1050, tMin: -40, tMax: 45, skew: 1 }
 }
 
+/**
+ * Ausschnitt des Skew-T: Vergrösserung `k` (1 = ganzes Diagramm) und die
+ * Bildmitte als ANTEIL der vollen Plotfläche (0–1, `fy` 0 = oben). Anteile
+ * statt Pixel, damit der Ausschnitt eine Größenänderung des Panels übersteht.
+ */
+export interface SkewTZoom {
+  k: number
+  fx: number
+  fy: number
+}
+
+export const ZOOM_NONE: SkewTZoom = { k: 1, fx: 0.5, fy: 0.5 }
+export const ZOOM_MAX = 8
+
+/** Mitte so begrenzen, dass der Ausschnitt nie über das volle Diagramm hinausragt. */
+export function clampZoom(z: SkewTZoom): SkewTZoom {
+  const k = Math.min(ZOOM_MAX, Math.max(1, z.k))
+  const half = 0.5 / k
+  const c = (f: number) => Math.min(1 - half, Math.max(half, f))
+  return { k, fx: c(z.fx), fy: c(z.fy) }
+}
+
+/**
+ * Geometrie des Ausschnitts. Das Skew-T ist in (T, ln p) AFFIN — ein echter
+ * Zoom (alles gleichmässig vergrössert, Isothermen behalten ihre 45°) ist
+ * deshalb nur ein kleinerer Druck- und Temperaturbereich bei UNVERÄNDERTER
+ * Schräge `skew`. Würde man nur pMin/pMax verkleinern, kippten die Isothermen
+ * und Adiabaten gegeneinander.
+ */
+export function zoomGeometry(base: SkewTGeometry, zoom: SkewTZoom): SkewTGeometry {
+  const z = clampZoom(zoom)
+  if (z.k === 1) return base
+  const cx = base.left + z.fx * base.width
+  const cy = base.top + z.fy * base.height
+  const pMin = pFromY(base, cy - base.height / (2 * z.k))
+  const pMax = pFromY(base, cy + base.height / (2 * z.k))
+  // Temperatur in der linken unteren Ecke des Ausschnitts (Umkehrung von xFromTP)
+  const xL = cx - base.width / (2 * z.k)
+  const yB = cy + base.height / (2 * z.k)
+  const span = base.tMax - base.tMin
+  const tMin = base.tMin + ((xL - base.left - base.skew * (base.top + base.height - yB)) * span) / base.width
+  return { ...base, pMin, pMax, tMin, tMax: tMin + span / z.k }
+}
+
+/** Liegt der Druck im sichtbaren Ausschnitt? */
+export function pInView(g: SkewTGeometry, p: number): boolean {
+  return p >= g.pMin - 1e-6 && p <= g.pMax + 1e-6
+}
+
 /** Druck (hPa) → y-Pixel. pMax → unten (top+height), pMin → oben (top). */
 export function yFromP(g: SkewTGeometry, p: number): number {
   const f = (Math.log(p) - Math.log(g.pMin)) / (Math.log(g.pMax) - Math.log(g.pMin))
@@ -295,6 +344,7 @@ function levelMarker(
   p: number,
   label: string,
 ): void {
+  if (!pInView(g, p)) return
   const y = yFromP(g, p)
   ctx.beginPath()
   ctx.moveTo(g.left, y)
@@ -523,6 +573,35 @@ export function drawHodograph(
 }
 
 const ISOBARS = [1000, 850, 700, 500, 400, 300, 250, 200, 150, 100]
+/** Unterer Rand des VOLLEN Diagramms — Startpunkt der Feuchtadiabaten, auch im Ausschnitt. */
+const P_BOTTOM = 1050
+
+/**
+ * Gitterdichte nach Ausschnitt: im Zoom würden 10-K-Isothermen und die
+ * Standard-Isobaren weit auseinanderliegen, und genau dort will man ablesen.
+ */
+function gridSteps(g: SkewTGeometry) {
+  const span = g.tMax - g.tMin
+  const pSpan = g.pMax - g.pMin
+  const isotherm = span >= 40 ? 10 : span >= 16 ? 5 : 2
+  const isobars =
+    pSpan >= 500
+      ? ISOBARS
+      : (() => {
+          const d = pSpan >= 200 ? 50 : pSpan >= 80 ? 25 : 10
+          const out: number[] = []
+          for (let p = Math.ceil(g.pMin / d) * d; p <= g.pMax; p += d) out.push(p)
+          return out
+        })()
+  return {
+    isotherm,
+    isobars,
+    dryAdiabat: span >= 40 ? 10 : 5,
+    moistAdiabat: span >= 30 ? 4 : 2,
+    // Stützstellen der gekrümmten Linien: im Zoom feiner, sonst werden sie eckig
+    pStep: Math.min(25, Math.max(2, pSpan / 60)),
+  }
+}
 const MIXING_RATIOS = [0.4, 1, 2, 4, 7, 10, 16, 24, 32]
 
 /** Thermodynamischen Hintergrund zeichnen (Isobaren, Isothermen, Adiabaten, Mischungsverhältnis). */
@@ -532,6 +611,7 @@ export function drawSkewTBackground(
   theme: SkewTTheme = DEFAULT_SKEWT_THEME,
 ): void {
   const yb = g.top + g.height
+  const steps = gridSteps(g)
   ctx.save()
   ctx.font = '10px system-ui, sans-serif'
   ctx.lineWidth = 1
@@ -544,21 +624,22 @@ export function drawSkewTBackground(
 
   // Trockenadiabaten (gekrümmt): θ von -30 bis +200 °C alle 10 °C
   ctx.strokeStyle = theme.dryAdiabat
-  for (let thetaC = -30; thetaC <= 200; thetaC += 10) {
+  for (let thetaC = -30; thetaC <= 200; thetaC += steps.dryAdiabat) {
     const thetaK = thetaC + 273.15
-    strokeProfile(ctx, g, (p) => dryAdiabatTemp(thetaK, p), g.pMax, g.pMin, 25)
+    strokeProfile(ctx, g, (p) => dryAdiabatTemp(thetaK, p), g.pMax, g.pMin - steps.pStep, steps.pStep)
   }
 
   // Feuchtadiabaten (gekrümmt, gestrichelt): Start-T am Boden -20…+36 °C
   ctx.strokeStyle = theme.moistAdiabat
   ctx.setLineDash([3, 3])
-  for (let tStart = -20; tStart <= 36; tStart += 4) {
-    // ab pMax integrieren; Cache je Segment über die Startbedingung
+  // Start-T gilt bei P_BOTTOM, NICHT am unteren Rand des Ausschnitts — sonst
+  // wären es im Zoom andere Feuchtadiabaten als im vollen Diagramm.
+  for (let tStart = -20; tStart <= 36; tStart += steps.moistAdiabat) {
     let tPrev = tStart
-    let pPrev = g.pMax
+    let pPrev = P_BOTTOM
     ctx.beginPath()
-    ctx.moveTo(xFromTP(g, tStart, g.pMax), yFromP(g, g.pMax))
-    for (let p = g.pMax - 25; p >= g.pMin; p -= 25) {
+    ctx.moveTo(xFromTP(g, tStart, P_BOTTOM), yFromP(g, P_BOTTOM))
+    for (let p = P_BOTTOM - steps.pStep; p >= g.pMin - steps.pStep; p -= steps.pStep) {
       const t = moistAdiabatTemp(tPrev, pPrev, p)
       ctx.lineTo(xFromTP(g, t, p), yFromP(g, p))
       tPrev = t
@@ -572,12 +653,12 @@ export function drawSkewTBackground(
   ctx.strokeStyle = theme.mixingRatio
   ctx.setLineDash([1, 3])
   for (const w of MIXING_RATIOS) {
-    strokeProfile(ctx, g, (p) => tempFromSaturationMixingRatio(w, p), g.pMax, 600, 25)
+    if (g.pMax > 600) strokeProfile(ctx, g, (p) => tempFromSaturationMixingRatio(w, p), g.pMax, Math.max(600, g.pMin), steps.pStep)
   }
   ctx.setLineDash([])
 
   // Isothermen (schräge Geraden) alle 10 °C
-  for (let t = -100; t <= 50; t += 10) {
+  for (let t = -100; t <= 50; t += steps.isotherm) {
     ctx.strokeStyle = t === 0 ? theme.isothermZero : theme.isotherm
     ctx.beginPath()
     ctx.moveTo(xFromTP(g, t, g.pMax), yb)
@@ -592,7 +673,8 @@ export function drawSkewTBackground(
   ctx.fillStyle = theme.label
   ctx.textAlign = 'right'
   ctx.textBaseline = 'middle'
-  for (const p of ISOBARS) {
+  for (const p of steps.isobars) {
+    if (!pInView(g, p)) continue
     const y = yFromP(g, p)
     ctx.beginPath()
     ctx.moveTo(g.left, y)
@@ -604,7 +686,7 @@ export function drawSkewTBackground(
   // Temperaturlabel am unteren Rand
   ctx.textAlign = 'center'
   ctx.textBaseline = 'top'
-  for (let t = g.tMin; t <= g.tMax; t += 10) {
+  for (let t = Math.ceil(g.tMin / steps.isotherm) * steps.isotherm; t <= g.tMax; t += steps.isotherm) {
     const x = xFromTP(g, t, g.pMax)
     if (x >= g.left && x <= g.left + g.width) ctx.fillText(`${t}`, x, yb + 3)
   }
@@ -686,13 +768,19 @@ export function drawThetaEColumn(
   ctx.save()
 
   // Bänder zuerst — sie sind der Hintergrund, auf dem die Kurve liegt.
+  // Auf die Spalte begrenzt: im Zoom reichen sie über den Ausschnitt hinaus.
   if (layers) {
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(x, g.top, width, g.height)
+    ctx.clip()
     for (const l of layers) {
       const y1 = yFromP(g, l.pBot)
       const y2 = yFromP(g, l.pTop)
       ctx.fillStyle = STRATIFICATION_COLORS[l.kind]
       ctx.fillRect(x, Math.min(y1, y2), width, Math.max(1, Math.abs(y2 - y1)))
     }
+    ctx.restore()
   }
 
   // Rahmen und Beschriftung der eigenen Skala.
