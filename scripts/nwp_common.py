@@ -183,7 +183,7 @@ class Missing(Exception):
     """Feld gibt es zu diesem Schritt nicht (HTTP 404)."""
 
 
-def http_get(url: str, rng: tuple[int, int] | None = None, tries: int = 8, deadline: float = DEADLINE_S) -> bytes:
+def http_get(url: str, rng: tuple[int, int] | None = None, tries: int = 10, deadline: float = DEADLINE_S) -> bytes:
     headers = {'User-Agent': 'meteo-workbench ingest'}
     if rng:
         headers['Range'] = f'bytes={rng[0]}-{rng[0] + rng[1] - 1}'

@@ -107,9 +107,12 @@
   vollsten** (02.12.2026: Dispatch 07:35 UTC, Ingest kroch 17,5 min und brach
   mit Exit 1 ab; derselbe Lauf lokal um 09 UTC in 263 s fehlerfrei). In Actions
   stand der Schritt trotzdem auf „success" (`continue-on-error`) — erkennbar nur
-  daran, dass „im Cache ablegen"/„sofort nach R2" übersprungen wurden. Seitdem
-  wartet `http_get` (`nwp_common.py`) bis zu ~90 s statt ~14 s (wachsende Pause
-  bis 30 s, `Retry-After` bei 429/503), wiederholt auch abgerissene Ströme
+  daran, dass „im Cache ablegen"/„sofort nach R2" übersprungen wurden. Fehler laut
+  Protokoll: `TimeoutError: The read operation timed out` beim Warten auf die
+  Statuszeile, achtmal hintereinander (~80 s); davor wurden die Schritte langsamer
+  (10→20: 54 s, 20→30: 123 s). Seitdem versucht `http_get` (`nwp_common.py`)
+  zehnmal mit wachsender Pause bis 30 s (zusammen ~4–5 min statt ~80 s,
+  `Retry-After` bei 429/503), wiederholt auch abgerissene Ströme
   (`http.client.HTTPException`/`IncompleteRead`, vorher sofortiger Abbruch) und
   schreibt jeden Neuversuch ins Protokoll. Scheitert es trotzdem, holt der
   zweite Versuch des Workers (75 min später) den Lauf.
