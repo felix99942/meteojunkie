@@ -17,6 +17,7 @@
 import { authGate, type AuthEnv } from './auth'
 import { triggerDeploy, type DispatchEnv } from './deployTrigger'
 import { updateFlashes, type EumetsatCreds } from './flashes'
+import { updateNews } from './news'
 import { updateOpera } from './opera'
 import { updateVerifyArchive } from './verifyArchive'
 import { updateRadar } from './radar'
@@ -137,10 +138,14 @@ export default {
       return
     }
     if (event.cron === TAWES_CRON) {
+      // Wetternews (GDACS + Nachrichten-Feeds, worker/news.ts) im selben 10-Minuten-Takt,
+      // nebenher: sie wartet vor allem auf GDACS (bis zu einer Minute), rechnet kaum
+      const news = updateNews(env.DATA).catch((err) => `Wetternews: Fehler ${err}`)
       const res = await env.ASSETS.fetch(new Request('https://assets.local/at/stations.json'))
       const { stations } = (await res.json()) as { stations: { id: number; has10min?: boolean }[] }
       const ids = stations.filter((s) => s.has10min).map((s) => s.id)
       console.log(await updateTawes(env.DATA, ids).catch((err) => `TAWES: Fehler ${err}`))
+      console.log(await news)
       // Einmal je Stunde (der erste TAWES-Lauf der Stunde, :07): Punktwerte der
       // eigenen Modelle ins Verifikationsarchiv (worker/verifyArchive.ts)
       if (new Date(event.scheduledTime).getUTCMinutes() < 10)

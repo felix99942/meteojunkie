@@ -938,8 +938,24 @@ in einer eigenen Zeile.
   Kürzel (USA, UK) nur groß; allgemeine Regionsnamen ausgenommen („West Coast" in
   Neuseeland traf die US-Westküste). Ländernamen de/en aus Natural Earth
   (`aliases`), deutsche Regionsnamen von Hand (`REGION_DE`).
-- **Im Deploy** jeden Lauf nach dem ECMWF-Schritt (auch beim Cache-Treffer, wegen
-  GDACS und Nachrichten), hochgeladen mit dem frühen ECMWF-Upload und im Upload am Ende.
+- **Im Deploy NUR noch die Vorhersage-Extreme** (`news-ingest.py --no-gdacs
+  --no-articles` → `forecast.json`), jeden Lauf nach dem ECMWF-Schritt, hochgeladen mit
+  dem frühen ECMWF-Upload und im Upload am Ende.
+- **GDACS und Nachrichten holt seit 2026-12-02 der WORKER alle 10 Minuten**
+  (`worker/news.ts`, im TAWES-Cron `7-59/10`, Tests `news.test.ts`), auf Wunsch: im Deploy
+  waren sie meist 1–2 h, in GitHubs Lücken 5 h und mehr alt (die geplanten Läufe fallen
+  stundenlang aus, siehe Deploy-Auslöser oben). Eine PORTIERUNG der Python-Funktionen —
+  beim Umzug lieferten beide Fassungen auf denselben live geholten Feeds Feld für Feld
+  dasselbe (14 GDACS-Meldungen, 16 Schlagzeilen); Regeländerungen müssen in BEIDE. Zwei
+  Fallen der Portierung: im Worker gibt es keinen DOMParser (eigener kleiner XML-Leser
+  über reguläre Ausdrücke, die Feeds sind flach), und JS kennt `\b`/`\w` nur für ASCII —
+  „überschwemm" läge nie an einer Wortgrenze, deshalb Unicode-Buchstaben mit `u`-Flag und
+  Umschauen. Zugeordnet wird gegen `news/forecast.json` aus R2; `gdacs.json` nur bei
+  Erfolg (sonst bleibt der alte Stand und dient der Zuordnung), `articles.json` nur, wenn
+  ein Feed antwortete. Ländernamen als Auszug `worker/newsNames.json` (13 KB statt der
+  400 KB Orte, `build-news-places.py` schreibt ihn mit, der Test prüft den Gleichlauf).
+  Lokal gemessen: ein Lauf ~10 s Netz, kaum CPU; 2 R2-Schreibvorgänge je 10 min
+  (~8.600 im Monat). Das Frontend lädt bei offenen News alle 10 min nach (`GlobePanel`).
 - **Offen**: Einordnung gegen ERA5 (Anomalie/Rang je Datum; braucht CDS-Konto und
   eine Vorberechnung). Ohne sie ist „extrem" absolut — Kälte in Jakutien im Januar
   ist dort normal.

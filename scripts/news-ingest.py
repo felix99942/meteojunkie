@@ -20,6 +20,10 @@ Texte sind REGELBASIERT und deutsch: Zahl, Ort, Tag — nichts, was nicht in
 den Daten steht. Orte aus Natural Earth (`scripts/data/news-places.json`,
 `scripts/build-news-places.py`).
 
+GDACS und Nachrichten holt im Betrieb der Worker alle 10 Minuten (worker/news.ts,
+eine Portierung der Funktionen hier — Regeländerungen in BEIDE). Der Deploy ruft dieses
+Skript mit --no-gdacs --no-articles auf; lokal erzeugt es weiter alles.
+
   python3 scripts/news-ingest.py              Vorhersage + GDACS → forecast.json, gdacs.json
   python3 scripts/news-ingest.py --no-gdacs   ohne GDACS (das oft minutenlang hängt)
   python3 scripts/news-ingest.py --no-articles   ohne Nachrichten-Feeds

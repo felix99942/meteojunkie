@@ -55,6 +55,10 @@ def main() -> None:
     OUT.write_text(json.dumps({'source': 'Natural Earth (public domain)', 'places': places, 'countries': countries, 'aliases': aliases},
                               ensure_ascii=False, separators=(',', ':')))
     print(f'{len(places)} Orte, {len(countries)} Länder → {OUT}')
+    # Auszug für den Worker (worker/news.ts holt GDACS und die Feeds) — nur Ländernamen,
+    # die ~400 KB Orte braucht er nicht; worker/news.test.ts prüft die Übereinstimmung
+    worker = OUT.parent.parent.parent / 'worker' / 'newsNames.json'
+    worker.write_text(json.dumps({'countries': countries, 'aliases': aliases}, ensure_ascii=False, separators=(',', ':')))
 
     # Landmaske auf dem IFS-Gitter: Zellmitte (i, j) liegt bei Länge −180 + i/4, Breite 90 − j/4
     from PIL import Image, ImageDraw

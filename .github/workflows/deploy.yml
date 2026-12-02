@@ -256,16 +256,16 @@ jobs:
           path: public/nwp/ecmwf-ifs
           key: nwp-ecmwf-ifs-v10-${{ steps.ecmwf.outputs.run }}
 
-      # Wetternews (scripts/news-ingest.py): Extreme aus den eben erzeugten bzw. aus dem
-      # Cache geholten IFS-Feldern plus GDACS-Meldungen → public/news/events.json. JEDEN
-      # Lauf, nicht nur bei neuem Modelllauf — die GDACS-Meldungen ändern sich dazwischen.
-      # Gemessen ~5 s Rechnung; GDACS antwortet mal in 1 s, mal in einer Minute.
+      # Wetternews (scripts/news-ingest.py): NUR die Extreme aus den eben erzeugten bzw. aus
+      # dem Cache geholten IFS-Feldern → public/news/forecast.json. GDACS und die
+      # Nachrichten-Feeds holt seit 2026-12-02 der Worker alle 10 min (worker/news.ts) —
+      # hier mitgeholt, überschriebe der Upload dessen frischere Dateien mit älteren.
       - name: Wetternews erzeugen
         id: news
         if: steps.ecmwf-cache.outputs.cache-hit == 'true' || steps.ecmwf-ingest.outcome == 'success'
         continue-on-error: true
         timeout-minutes: 8
-        run: python3 -u scripts/news-ingest.py
+        run: python3 -u scripts/news-ingest.py --no-gdacs --no-articles
 
       # SOFORT nach R2, nicht erst am Ende des Laufs: danach folgen noch ICON, C-LAEF
       # und der Querschnitt (~35 min), und die Karten zeigten so lange den alten Lauf.

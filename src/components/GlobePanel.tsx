@@ -390,18 +390,26 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
     else map.jumpTo({ center: [11, 38], zoom: 2 })
   }, [mapReady, view])
 
-  // Wetternews: beim ersten Öffnen laden (kleine Dateien; danach bleibt der Stand der Sitzung)
+  // Wetternews: beim ersten Öffnen laden, danach alle 10 Minuten nach, solange sie offen
+  // sind — GDACS und Nachrichten erneuert der Worker in diesem Takt (worker/news.ts).
+  // Ein gescheitertes Nachladen lässt den letzten Stand stehen.
+  const newsLoaded = news !== null
   useEffect(() => {
-    if (!newsOpen || news) return
+    if (!newsOpen) return
     let cancelled = false
-    setNewsError(null)
-    loadNews()
-      .then((d) => !cancelled && setNews(d))
-      .catch((e: unknown) => !cancelled && setNewsError(e instanceof Error ? e.message : String(e)))
+    const load = (first: boolean) => {
+      if (first) setNewsError(null)
+      loadNews()
+        .then((d) => !cancelled && setNews(d))
+        .catch((e: unknown) => first && !cancelled && setNewsError(e instanceof Error ? e.message : String(e)))
+    }
+    if (!newsLoaded) load(true)
+    const timer = setInterval(() => load(false), 10 * 60 * 1000)
     return () => {
       cancelled = true
+      clearInterval(timer)
     }
-  }, [newsOpen, news])
+  }, [newsOpen, newsLoaded])
 
   // Gewähltes Ereignis: auf den Globus (die flachen Ansichten zeigen nur ihren Ausschnitt),
   // IFS 0,25° (das einzige globale Modell), die passende Größe und der Termin des Spitzenwerts
