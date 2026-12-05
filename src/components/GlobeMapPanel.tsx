@@ -10,7 +10,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { BASE_STYLE, buildGraticuleBox, EMPTY_FC, loadBasemap, OVERLAY_INSERT_BEFORE } from '../render/basemap'
-import { globeTileUrl, GLOBE_TILE_SIZE } from '../render/globeTiles'
+import { CLOUD_LAYER_ALPHA, CLOUD_LAYER_RAMPS, CLOUD_OCTA_ALPHA, globeTileUrl, GLOBE_TILE_SIZE } from '../render/globeTiles'
 import { globeBandUrl, registerGlobeProtocol } from '../render/globeProtocol'
 import { addWorldLabels } from '../render/worldLabels'
 import { addFieldMaxima } from '../render/fieldMaxima'
@@ -26,6 +26,11 @@ import {
   precipUnit,
   nearestStepIndex,
   particleSource,
+  PHASE_RAIN_SCALE,
+  PHASE_SNOW_SCALE,
+  PTYPE_CLASSES,
+  PTYPE_LEGEND,
+  sampleCategory,
   runMs,
   sampleWind,
   getGlobeModel,
@@ -355,7 +360,12 @@ export function GlobeMapPanel(props: Props) {
     }))
   }, [variable, interval])
 
-  const readValue = hover && field && !field.rgb ? sampleField(field, hover.lat, hover.lon) : NaN
+  const readValue =
+    hover && field && !field.rgb
+      ? variable.kind === 'category'
+        ? sampleCategory(field, hover.lat, hover.lon)
+        : sampleField(field, hover.lat, hover.lon)
+      : NaN
   const lastMs = meta && steps.length ? validMs(meta, steps[steps.length - 1]) : NaN
 
   // Der Lauf steht IMMER im Bild: nebeneinander können Panels verschieden alte
@@ -413,12 +423,81 @@ export function GlobeMapPanel(props: Props) {
         {hover && (
           <div className="gmp-readout">
             {Number.isFinite(readValue)
-              ? cfg.varId === 'precip'
+              ? variable.kind === 'category'
+                ? (PTYPE_CLASSES[readValue]?.label ?? '—')
+                : cfg.varId === 'precip'
                 ? precipReadout(readValue, interval, (v) => formatReadout(v, variable.decimals))
                 : `${formatReadout(readValue, variable.decimals)} ${vm?.unit ?? ''}`
               : field && !field.grid.global
                 ? 'außerhalb'
                 : '—'}
+          </div>
+        )}
+        {variable.kind === 'rgb3' && (
+          // Wolkenschichten: je Schicht eine Leiter 1/8 … 8/8, wie in der großen Karte
+          <div className="gmp-legend" title={variable.title}>
+            <span className="gmp-legend-cap">Bewölkung · Achtel</span>
+            <div className="globe-legend-octas gmp-legend-octas">
+              {([
+                ['high', 'hoch'],
+                ['mid', 'mittel'],
+                ['low', 'tief'],
+              ] as const).map(([k, t]) => (
+                <div key={k} className="globe-legend-octa-row">
+                  <span className="globe-legend-octa-name">{t}</span>
+                  {CLOUD_LAYER_RAMPS[k].map((c, i) => (
+                    <i
+                      key={i}
+                      style={{ background: `rgba(${c.join(',')},${(CLOUD_OCTA_ALPHA[i] * CLOUD_LAYER_ALPHA[k]).toFixed(2)})` }}
+                      title={`${i + 1}/8`}
+                    />
+                  ))}
+                </div>
+              ))}
+              <div className="globe-legend-octa-row globe-legend-octa-scale">
+                <span className="globe-legend-octa-name" />
+                {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+                  <em key={n}>{n}</em>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+        {variable.kind === 'phase' && (
+          <div className="gmp-legend" title={variable.title}>
+            <span className="gmp-legend-cap">mm{interval != null && ` · ${interval} h`}</span>
+            <div className="globe-legend-octas globe-legend-phase gmp-legend-octas">
+              {([
+                ['Regen', PHASE_RAIN_SCALE],
+                ['Schnee', PHASE_SNOW_SCALE],
+              ] as const).map(([name, sc]) => (
+                <div key={name} className="globe-legend-octa-row">
+                  <span className="globe-legend-octa-name">{name}</span>
+                  {sc.stops.map((st) => (
+                    <i key={st.value} style={{ background: st.color }} title={`ab ${st.value} mm`} />
+                  ))}
+                </div>
+              ))}
+              <div className="globe-legend-octa-row globe-legend-octa-scale">
+                <span className="globe-legend-octa-name" />
+                {PHASE_RAIN_SCALE.stops.map((st, i) => (
+                  <em key={st.value}>{i % 2 === 0 ? st.value : ''}</em>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+        {variable.kind === 'category' && (
+          <div className="gmp-legend" title={variable.title}>
+            <span className="gmp-legend-cap">Niederschlagsart · blasser = zeitweise</span>
+            <div className="gmp-legend-cats">
+              {PTYPE_LEGEND.map((k) => (
+                <span key={k} className="gmp-legend-cat">
+                  <i style={{ background: PTYPE_CLASSES[k].color }} />
+                  {PTYPE_CLASSES[k].label}
+                </span>
+              ))}
+            </div>
           </div>
         )}
         {!variable.kind && (

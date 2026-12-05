@@ -54,9 +54,11 @@ import {
   THETAE_VARIABLE,
   RELIEF_VARIABLES,
   RELIEF_MODELS,
-  PRECIPPHASE_VARIABLE,
   PHASE_RAIN_SCALE,
   PHASE_SNOW_SCALE,
+  PTYPE_CLASSES,
+  PTYPE_LEGEND,
+  sampleCategory,
   samplePhaseLine,
   WIND3D_MODEL,
   getGlobeModel,
@@ -929,7 +931,12 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
     )
   }, [mapReady, maximaOpts, field])
 
-  const readValue = readout && field && !field.rgb ? sampleField(field, readout.lat, readout.lon) : NaN
+  const readValue =
+    readout && field && !field.rgb
+      ? variable.kind === 'category'
+        ? sampleCategory(field, readout.lat, readout.lon)
+        : sampleField(field, readout.lat, readout.lon)
+      : NaN
   const readLayers = readout && field?.rgb ? sampleRgb3(field, readout.lat, readout.lon) : null
   const readLine = readout && field?.zline ? samplePhaseLine(field, readout.lat, readout.lon) : null
   // Geländehöhe unter dem Zeiger: MapLibre liefert sie MIT der Überhöhung
@@ -1080,7 +1087,7 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
                 // IFS 0,25° lässt sich danach von Hand wählen. Umgekehrt deckt
                 // der Asien-Ausschnitt Europa nicht ab.
                 if (v.id === 'thailand') setModelId('ecmwf-hres-asia')
-                // „Alpen 3D": ICON-D2 (θe oder Regen/Schnee) oder C-LAEF (nur Regen/Schnee)
+                // „Alpen 3D": ICON-D2 (θe, T2m, Regen/Schnee) oder C-LAEF (T2m, Regen/Schnee)
                 if (v.id === 'alps3d') {
                   setModelId(WIND3D_MODEL)
                   setVarId(THETAE_VARIABLE.id)
@@ -1100,8 +1107,8 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
           onChange={(e) => {
             const id = e.target.value as GlobeModelId
             setModelId(id)
-            // C-LAEF führt in „Alpen 3D" nur die Regen/Schnee-Summe (kein θe: es fehlt der Bodendruck)
-            if (relief && id !== WIND3D_MODEL) setVarId(PRECIPPHASE_VARIABLE.id)
+            // C-LAEF führt in „Alpen 3D" kein θe (es fehlt der Bodendruck): dort auf T2m
+            if (relief && id !== WIND3D_MODEL && varId === THETAE_VARIABLE.id) setVarId('t2m')
             // Fokus abgeben: sonst blättern die Pfeiltasten danach in der Liste statt in der Zeit
             e.currentTarget.blur()
           }}
@@ -1383,6 +1390,8 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
                     ? readLayers
                       ? `hoch ${toOcta(readLayers.high)}/8 · mittel ${toOcta(readLayers.mid)}/8 · tief ${toOcta(readLayers.low)}/8`
                       : field ? `außerhalb ${model.label}` : '—'
+                    : Number.isFinite(readValue) && variable.kind === 'category'
+                    ? (PTYPE_CLASSES[readValue]?.label ?? '—')
                     : Number.isFinite(readValue) && variable.kind === 'phase'
                     ? phaseReadout(formatReadout(readValue, variable.decimals), readValue >= 1 ? readLine : null, readGround)
                     : Number.isFinite(readValue)
@@ -1444,6 +1453,16 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
                   <em key={n}>{n}</em>
                 ))}
               </div>
+            </div>
+          ) : variable.kind === 'category' ? (
+            <div className="gmp-legend-cats">
+              {PTYPE_LEGEND.map((k) => (
+                <span key={k} className="gmp-legend-cat">
+                  <i style={{ background: PTYPE_CLASSES[k].color }} />
+                  {PTYPE_CLASSES[k].label}
+                </span>
+              ))}
+              <span className="gmp-legend-cat">blasser = zeitweise</span>
             </div>
           ) : variable.kind === 'phase' ? (
             <div className="globe-legend-octas globe-legend-phase">

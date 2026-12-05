@@ -27,9 +27,10 @@ import {
   getGlobeVariable,
   PHASE_RAIN_SCALE,
   PHASE_SNOW_SCALE,
+  PTYPE_CLASSES,
   type GlobeField,
 } from '../config/globe'
-import { colorizePhaseTile, colorizeRgbTile, colorizeTile, GLOBE_TILE_SIZE } from './globeTiles'
+import { colorizeCategoryTile, colorizePhaseTile, colorizeRgbTile, colorizeTile, GLOBE_TILE_SIZE } from './globeTiles'
 import { topoHeights } from './globeTopo'
 import { CONTOUR_STYLES, contourTile, smoothField } from './globeContours'
 import type { FieldSource, WorkerRequest, WorkerResponse } from './globePool'
@@ -261,7 +262,9 @@ async function run(job: Extract<WorkerRequest, { type: 'tile' | 'field' }>): Pro
         ? colorizePhaseTile(f, PHASE_RAIN_SCALE, PHASE_SNOW_SCALE, await heightsFor(z, x, y), z, x, y)
         : f.rgb
           ? colorizeRgbTile(f, z, x, y)
-          : colorizeTile(f, displayScale(getGlobeVariable(job.varId), job.src.interval), z, x, y)
+          : job.src.encoding === 'category'
+            ? colorizeCategoryTile(f, PTYPE_CLASSES, z, x, y)
+            : colorizeTile(f, displayScale(getGlobeVariable(job.varId), job.src.interval), z, x, y)
       bmp = await createImageBitmap(new ImageData(rgba as Uint8ClampedArray<ArrayBuffer>, GLOBE_TILE_SIZE, GLOBE_TILE_SIZE))
     }
     post({ id, bitmap: bmp }, [bmp])

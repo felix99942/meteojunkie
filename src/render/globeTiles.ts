@@ -20,6 +20,7 @@
 
 import { buildLut, LUT_SIZE } from './fieldImage'
 import {
+  categoryAt,
   gridX,
   gridY,
   phaseLineM,
@@ -73,6 +74,8 @@ export function globeTileSize(centerLat: number, zoom: number, width: number, he
  * die Kante nicht weicher machen, nur teurer.
  */
 const SUPERSAMPLE = 2
+/** Kategorien: 3 × 3, die Grenzen sind harte Farbwechsel und brauchen mehr Kantenglättung. */
+const CATEGORY_SUPERSAMPLE = 3
 export const GLOBE_PROTOCOL = 'globe'
 
 /**
@@ -586,6 +589,66 @@ export function colorizePhaseTile(
           sb += lut[q + 2] * al
           sa += al
         }
+      if (sa === 0) continue
+      const o = (py * size + px) * 4
+      out[o] = sr / sa
+      out[o + 1] = sg / sa
+      out[o + 2] = sb / sa
+      out[o + 3] = sa / n
+    }
+  }
+  return out
+}
+
+/**
+ * Kategorienfeld einfärben (`kind: 'category'`, Niederschlagsart): je Teilpunkt die
+ * gewichtete Mehrheit der vier Nachbarn (`categoryAt`) — runde Grenzen, aber keine
+ * erfundene Zwischenklasse. Überabtasten (3 × 3) und vormultiplizierte Mittelung wie bei
+ * `colorizeTile` glätten die Kanten. Nur regionale Gitter (C-LAEF), ohne Polrand.
+ */
+export function colorizeCategoryTile(
+  f: GlobeField,
+  classes: readonly { color: string; alpha: number }[],
+  z: number,
+  x: number,
+  y: number,
+  size = GLOBE_TILE_SIZE,
+): Uint8ClampedArray {
+  const ss = CATEGORY_SUPERSAMPLE
+  const rgba = classes.map((c) => {
+    const n = parseInt(c.color.slice(1), 16)
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255, Math.round(c.alpha * 255)] as const
+  })
+  const sub = size * ss
+  const gxs = new Float64Array(sub)
+  for (let sx = 0; sx < sub; sx++) gxs[sx] = gridX(f.grid, tilePixelLon(z, x, sx, sub)) ?? -1
+  const gys = new Float64Array(sub)
+  for (let sy = 0; sy < sub; sy++) gys[sy] = gridY(f.grid, tilePixelLat(z, y, sy, sub)) ?? -1
+  const n = ss * ss
+  const out = new Uint8ClampedArray(size * size * 4)
+  for (let py = 0; py < size; py++) {
+    for (let px = 0; px < size; px++) {
+      let sr = 0
+      let sg = 0
+      let sb = 0
+      let sa = 0
+      for (let dy = 0; dy < ss; dy++) {
+        const gy = gys[py * ss + dy]
+        if (gy < 0) continue
+        for (let dx = 0; dx < ss; dx++) {
+          const gx = gxs[px * ss + dx]
+          if (gx < 0) continue
+          const k = categoryAt(f, gx, gy)
+          if (k < 0) continue
+          const col = rgba[k]
+          if (!col || col[3] === 0) continue
+          const al = col[3]
+          sr += col[0] * al
+          sg += col[1] * al
+          sb += col[2] * al
+          sa += al
+        }
+      }
       if (sa === 0) continue
       const o = (py * size + px) * 4
       out[o] = sr / sa

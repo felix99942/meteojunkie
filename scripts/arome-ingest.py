@@ -55,12 +55,13 @@ API = 'https://dataset.api.hub.geosphere.at/v1/grid/forecast/nwp-v2-1h-1km'
 # lat_s, lon_w, lat_n, lon_e — die Ansicht „Alpen" (`GLOBE_VIEWS` in
 # src/config/globe.ts), im Westen auf den Rand des Datensatzes gekappt
 BBOX = (44.3, 5.03, 49.8, 17.8)
-# EINE Abfrage je Schritt: 0,58 Mio. Punkte × 11 Größen = 6,4 Mio. (< 10 Mio.)
-GROUPS = (('2t', '2r', 'msl', '10u', '10v', '10fg', 'tcc', 'cape', 'snowlmt', 'tp', 'sf'),)
+# EINE Abfrage je Schritt: 0,58 Mio. Punkte × 12 Größen = 7,0 Mio. (< 10 Mio.);
+# `pt` (Niederschlagsart) seit 2026-12-05
+GROUPS = (('2t', '2r', 'msl', '10u', '10v', '10fg', 'tcc', 'cape', 'snowlmt', 'tp', 'sf', 'pt'),)
 STEPS = list(range(0, 61))
 VARIABLES = {
     't2m', 'td2m', 'msl', 'precip', 'precipsum', 'newsnow', 'precipphase',
-    'wind10', 'uv10', 'gust', 'tcc', 'cape',
+    'wind10', 'uv10', 'gust', 'tcc', 'cape', 'ptype',
 }
 UA = {'User-Agent': 'meteo-workbench ingest'}
 # Höchstens 6 Abfragen gleichzeitig: die Grenze von 5 je Sekunde zählt STARTS, eine
@@ -210,13 +211,14 @@ def main() -> None:
             'tp': np.where(np.isnan(f['tp']), np.nan, tp),
             'sf': np.where(np.isnan(f['sf']), np.nan, sf),
             'snowlmt': f['snowlmt'],
+            'ptype': f['pt'],
         }
 
     ingest(
         MODEL, LABEL, run, steps, fetch_step,
         step_window=6, field_workers=8, encode_workers=6,
         only=VARIABLES,
-        optional={'precip', 'precipsum', 'newsnow', 'precipphase', 'gust'},
+        optional={'precip', 'precipsum', 'newsnow', 'precipphase', 'gust', 'ptype'},
         points=True,
     )
 

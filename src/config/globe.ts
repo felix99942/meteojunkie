@@ -29,6 +29,7 @@ export type GlobeVarId =
   | `t${PressureLevel}` | `wind${PressureLevel}` | `uv${PressureLevel}` | 'thetae850'
   | 'swh' | 'pp1d' | 'sst'
   | 'precipsum' | 'cape' | 'td2m' | 'rh700' | 'tcwv' | 'snow' | 'hzerocl' | 'newsnow' | 'thetae' | 'precipphase'
+  | 'ptype'
 
 /**
  * Druckflächen für Temperatur und Wind (seit 2026-11-15, auf Wunsch die
@@ -60,6 +61,87 @@ export const GLOBE_GROUPS = [
 ] as const
 export type GlobeGroup = (typeof GLOBE_GROUPS)[number]
 
+/**
+ * Klassen der Niederschlagsart (`ptype`, Wert = Index; 0 = kein Niederschlag, durchsichtig).
+ * Die Zuordnung der GeoSphere-Codes steht in `PTYPE_CLASS` (scripts/nwp_common.py).
+ * „zeitweise" in derselben Farbe, aber blasser. Gefrierend in Magenta: es ist die Klasse,
+ * für die man die Karte aufmacht, und sie darf mit nichts verwechselbar sein.
+ */
+export interface PtypeClass {
+  label: string
+  color: string
+  alpha: number
+}
+export const PTYPE_CLASSES: PtypeClass[] = [
+  { label: 'kein Niederschlag', color: '#000000', alpha: 0 },
+  { label: 'Regen', color: '#2f7fd8', alpha: 0.9 },
+  { label: 'Regen, zeitweise', color: '#2f7fd8', alpha: 0.45 },
+  { label: 'Niesel', color: '#7cc6e8', alpha: 0.85 },
+  { label: 'gefrierender Regen/Niesel', color: '#e83cd6', alpha: 1 },
+  { label: 'Schneeregen', color: '#3cc2a0', alpha: 0.9 },
+  { label: 'Schneeregen, zeitweise', color: '#3cc2a0', alpha: 0.45 },
+  { label: 'Schnee', color: '#f4f4fa', alpha: 0.95 },
+  { label: 'Schnee, zeitweise', color: '#f4f4fa', alpha: 0.5 },
+  { label: 'Graupel/Eiskörner', color: '#f0a030', alpha: 1 },
+  { label: 'Hagel', color: '#ff3030', alpha: 1 },
+]
+/** Die Legende: je Farbe EIN Eintrag (zeitweise steckt in der Blässe). */
+export const PTYPE_LEGEND: number[] = [1, 3, 4, 5, 7, 9, 10]
+
+/**
+ * Klasse an der Gitterstelle (gx, gy) — GEWICHTETE MEHRHEIT der vier Nachbarn, nicht
+ * interpoliert: jede Klasse bekommt die bilinearen Gewichte der Ecken, an denen sie
+ * liegt, es gewinnt das größte. So laufen die Grenzen rund durch die Zellen statt als
+ * 1-km-Treppe (gemeldet: „super pixelig"), aber es erscheint NUR eine Klasse, die an
+ * einer der vier Ecken wirklich vorkommt — zwischen Schnee (7) und Regen (1) nie
+ * „gefrierend" (4), wie es ein interpolierter Wert ergäbe. Eine Ecke ohne Wert zählt
+ * als „kein Niederschlag". Rückgabe −1 = durchsichtig (0 gewinnt oder außerhalb).
+ */
+export function categoryAt(f: GlobeField, gx: number, gy: number): number {
+  const { ni, nj } = f.grid
+  const i0 = Math.min(f.grid.global ? ni - 1 : ni - 2, Math.floor(gx))
+  const i1 = i0 + 1 === ni ? 0 : i0 + 1
+  const j0 = Math.min(nj - 2, Math.floor(gy))
+  const fx = gx - i0
+  const fy = gy - j0
+  const r0 = j0 * ni
+  const r1 = r0 + ni
+  const c = f.codes
+  const cls = (code: number) => (code === 0 ? 0 : Math.round(f.lo + (code - 1) * f.step))
+  const k0 = cls(c[r0 + i0])
+  const k1 = cls(c[r0 + i1])
+  const k2 = cls(c[r1 + i0])
+  const k3 = cls(c[r1 + i1])
+  // häufigster Fall: alle vier gleich (Fläche ohne Grenze)
+  if (k0 === k1 && k0 === k2 && k0 === k3) return k0 <= 0 ? -1 : k0
+  const w0 = (1 - fx) * (1 - fy)
+  const w1 = fx * (1 - fy)
+  const w2 = (1 - fx) * fy
+  const w3 = fx * fy
+  const weight = (k: number) => (k0 === k ? w0 : 0) + (k1 === k ? w1 : 0) + (k2 === k ? w2 : 0) + (k3 === k ? w3 : 0)
+  let best = -1
+  let bestW = -1
+  for (const k of [k0, k1, k2, k3]) {
+    const sum = weight(k)
+    // Gleichstand: die schwerere Art (höhere Klasse) — eine einzelne Glatteis-Zelle
+    // soll nicht von „kein Niederschlag" verschluckt werden
+    if (sum > bestW + 1e-9 || (Math.abs(sum - bestW) <= 1e-9 && k > best)) {
+      best = k
+      bestW = sum
+    }
+  }
+  return best <= 0 ? -1 : best
+}
+
+/** Klasse an (lat, lon) nach `categoryAt` — dasselbe, was gezeichnet wird; NaN = keine. */
+export function sampleCategory(f: GlobeField, lat: number, lon: number): number {
+  const gx = gridX(f.grid, lon)
+  const gy = gridY(f.grid, lat)
+  if (gx == null || gy == null) return NaN
+  const k = categoryAt(f, gx, gy)
+  return k < 0 ? NaN : k
+}
+
 export interface GlobeVariable {
   id: GlobeVarId
   label: string
@@ -89,8 +171,10 @@ export interface GlobeVariable {
    * 'phase': Niederschlagssumme, je Pixel als Regen (`scale`) oder Schnee
    * (`PHASE_SNOW_SCALE`) gefärbt, je nachdem ob das ECHTE Gelände über der
    * Höhe liegt, über der die Summe überwiegend Schnee war (`encoding: 'phase'`).
+   * 'category': Klassen statt Messwert (Niederschlagsart), Farben aus
+   * `PTYPE_CLASSES`, abgetastet am NÄCHSTEN Gitterpunkt — `scale` gilt nicht.
    */
-  kind?: 'rgb3' | 'phase'
+  kind?: 'rgb3' | 'phase' | 'category'
 }
 
 /**
@@ -382,6 +466,12 @@ const NEWSNOW: ColorScale = {
   stops: NEWSNOW_STEPS.map((value, i) => ({ value, color: NEWSNOW_COLORS[i] })),
 }
 
+/** Nur damit `scale` gesetzt ist: die Niederschlagsart färbt über `PTYPE_CLASSES` (`kind: 'category'`). */
+const PTYPE_DUMMY_SCALE: ColorScale = {
+  kind: 'stepped',
+  stops: PTYPE_CLASSES.slice(1).map((c, i) => ({ value: i + 1, color: c.color })),
+}
+
 /** Nullgradgrenze (m über NN): 0 … 5000 in 250-m-Bändern, tief = kalt (blau), hoch = warm (rot). */
 const HZEROCL: ColorScale = {
   kind: 'stepped',
@@ -639,6 +729,17 @@ export const GLOBE_VARIABLES: GlobeVariable[] = [
     scale: NEWSNOW,
     decimals: 0,
     legendEvery: 1,
+  },
+  {
+    id: 'ptype',
+    group: 'Niederschlag & Feuchte',
+    label: 'Niederschlagsart',
+    title:
+      'Schwerste Niederschlagsart der letzten Stunde laut Modell: Regen, Niesel, gefrierender Regen/Niesel (Glatteis), Schneeregen, Schnee, Graupel/Eiskörner, Hagel; blasser = nur zeitweise. Kategorien, nicht interpoliert — jede Zelle zeigt ihre eigene Art. Nur C-LAEF (GeoSphere `pt`).',
+    scale: PTYPE_DUMMY_SCALE,
+    decimals: 0,
+    legendEvery: 1,
+    kind: 'category',
   },
   {
     id: 'rh700',
@@ -953,7 +1054,7 @@ export const GLOBE_VIEWS: GlobeView[] = ALL_GLOBE_VIEWS
 /** „Alpen 3D" zeigt nur dieses Modell: es allein hat ein Windvolumen mit echtem Vertikalwind */
 export const WIND3D_MODEL: GlobeModelId = 'icon-d2'
 
-/** Modelle in „Alpen 3D": ICON-D2 mit allem, C-LAEF (`arome-at`) nur mit der Regen/Schnee-Summe. */
+/** Modelle in „Alpen 3D": ICON-D2 mit allem, C-LAEF (`arome-at`) mit T2m und der Regen/Schnee-Summe. */
 export const RELIEF_MODELS: GlobeModelId[] = ['icon-d2', 'arome-at']
 
 /**
@@ -1013,8 +1114,13 @@ export const PRECIPPHASE_VARIABLE: GlobeVariable = {
   kind: 'phase',
 }
 
-/** Die Farbfelder von „Alpen 3D", in der Reihenfolge der Auswahl. */
-export const RELIEF_VARIABLES: GlobeVariable[] = [THETAE_VARIABLE, PRECIPPHASE_VARIABLE]
+/** Die Farbfelder von „Alpen 3D", in der Reihenfolge der Auswahl. T2m seit 2026-12-05 (auf Wunsch,
+ *  vor allem für C-LAEF, dem θe fehlt): im Relief liest man Inversionen direkt ab. */
+export const RELIEF_VARIABLES: GlobeVariable[] = [
+  THETAE_VARIABLE,
+  GLOBE_VARIABLES.find((v) => v.id === 't2m')!,
+  PRECIPPHASE_VARIABLE,
+]
 
 export function getGlobeVariable(id: string): GlobeVariable {
   if (id === THETAE_VARIABLE.id) return THETAE_VARIABLE
@@ -1060,7 +1166,7 @@ export interface GlobeVarMeta {
    *   (`uv10` 0,5 m/s, `uv300` 1 m/s — der Strahlstrom reicht über 63,5 m/s)
    * 'phase' = Code in R+G wie sonst, dazu in B die Schnee-Höhe (`phaseLineM`)
    */
-  encoding?: 'rgb3' | 'uv8' | 'phase'
+  encoding?: 'rgb3' | 'uv8' | 'phase' | 'category'
 }
 
 /** Intervall (h) des Werts zum Schritt, oder undefined für Termingrößen. */

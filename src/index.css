@@ -6222,6 +6222,60 @@ button:focus-visible {
   width: min(300px, calc(100vw / 6));
 }
 
+/* Wolkenschichten/Phasen im Panel: dieselben Leitern wie in der großen
+   Karte, nur kleiner — ein Panel ist ein Sechstel so breit */
+.gmp-legend-octas {
+  font-size: 10.5px;
+  gap: 1px;
+}
+
+.gmp-legend-octas .globe-legend-octa-row {
+  grid-template-columns: 38px repeat(8, 16px);
+}
+
+.gmp-legend-octas.globe-legend-phase .globe-legend-octa-row {
+  grid-template-columns: 38px repeat(15, 11px);
+}
+
+.gmp-legend-octas .globe-legend-octa-row i {
+  height: 9px;
+}
+
+.gmp-legend-octas .globe-legend-octa-scale em {
+  font-size: 10px;
+  overflow: visible;
+  white-space: nowrap;
+}
+
+/* Niederschlagsart: Klassen als Farbfeld + Name, umbrechend (Panel und große Karte) */
+.gmp-legend-cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  max-width: min(320px, calc(100vw / 5));
+  font-size: 10.5px;
+  color: var(--ink);
+}
+
+.gmp-legend-cat {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+
+.gmp-legend-cat i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.globe-legend .gmp-legend-cats {
+  max-width: none;
+  font-size: 12px;
+}
+
 .gmp-legend-step {
   display: flex;
   flex-direction: column;

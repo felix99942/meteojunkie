@@ -771,6 +771,35 @@
   Schritt, nach 20 min bei +27 h abgebrochen — lokal dauert derselbe Lauf ~5 min.
   Lokal schnell heißt hier NICHTS über den Runner; neue Data-Hub-Ingests nach der
   Datenmenge je Lauf bemessen, nicht nach der lokalen Laufzeit.
+  **T2m IN „ALPEN 3D"** (seit 2026-12-05, auf Wunsch, für ICON-D2 und C-LAEF): steht in
+  `RELIEF_VARIABLES` zwischen θe und der Regen/Schnee-Summe. Für C-LAEF war die Summe
+  vorher das EINZIGE 3D-Feld (θe fehlt mangels Bodendruck); im Relief liest man mit T2m
+  Inversionen direkt ab. Wechsel auf C-LAEF mit θe gewählt springt auf T2m. Kein neuer
+  Download, die Bilder lagen schon in R2. Weitere 3D-Felder (Schneefallgrenze,
+  Sonnenschein, Böen) auf Wunsch NICHT („bringt eher wenig").
+  **`pt` (Niederschlagsart) gemessen 2026-12-05** (Lauf 15 UTC, Alpenraum, 8 Termine), noch
+  nicht im Ingest: Kategorien laut `flag_value` 0 kein, 1 Regen, 3 gefrierender Regen,
+  5 trockener Schnee, 6 nasser Schnee, 7 Schneeregen, 8 Eiskörner, 9 Graupel, 10 Hagel,
+  11 Niesel, 12 gefrierender Niesel, 193 feuchter Schnee, 201/205/206/207/213 dieselben als
+  „zeitweise". „Severe" = die schwerste Art der Stunde. Plausibel gegen `sf`/`rain`/`2t`:
+  Schneecodes mit sf/tp ≥ 0,9, Niesel mit rain/tp ~0,95 bei +1…+3 °C, **gefrierender Regen
+  (3) tatsächlich vorgekommen, bei −1…0 °C**. Code 1 kam am Messtag nicht vor (Regen lief
+  als Niesel/Mischcodes), 8/9/10 auch nicht (Winterlage) — Hagel/Graupel im Sommer prüfen.
+  Nur ~0,3 % der Punkte ≠ 0.
+  **SEIT 2026-12-05 ALS „NIEDERSCHLAGSART" (`ptype`) IN KARTEN UND PANELS** (auf Wunsch, nur
+  C-LAEF; andere Modelle zeigen sie ausgegraut): `pt` als 12. Größe in derselben Abfrage
+  (7,0 Mio. Punkte < 10 Mio.). Der Ingest bildet die Codes auf 10 Klassen ab
+  (`PTYPE_CLASS` in `nwp_common.py`, unbekannte Codes → 0 mit Warnung), kodiert wie üblich
+  (Klasse = Wert), meta.json trägt `encoding: 'category'`. Anzeige `kind: 'category'`:
+  `colorizeCategoryTile` und `sampleCategory` über `categoryAt`: GEWICHTETE MEHRHEIT der
+  vier Nachbarn (bilineare Gewichte je Klasse, das größte gewinnt, Gleichstand → höhere
+  Klasse), 3 × 3 überabgetastet. Erste Fassung mit nächstem Gitterpunkt war „super pixelig"
+  (1-km-Quadrate, gemeldet); interpolierte WERTE gehen nicht (zwischen Schnee 7 und Regen 1
+  läge „gefrierend" 4) — die Mehrheit zeigt nur Klassen, die an einer Ecke liegen, und eine
+  einzelne Zelle bleibt sichtbar. ~25 ms je Kachel im ungünstigsten Fall. Farben/Legende aus `PTYPE_CLASSES`,
+  „zeitweise" gleiche Farbe blasser, gefrierend in Magenta. Tests `globeCategory.test.ts`.
+  Gemessen: ~1–4 KB je Bild, 248 KB je Lauf. Bei +0 ist `pt` überall 0 (Bild leer, kein
+  Fehlen). Am 05.12. lag gefrierender Regen bei +1 h um Zürich und ab +14 h im Jura.
   **3D-WINDPARTIKEL AUS DEM WINDVOLUMEN VON ICON-D2** (`render/wind3dLayer.ts`, `config/wind3d.ts`,
   `api/wind3d.ts`; im Querschnitt-Ingest mit erzeugt, Flächen bis 1,5 km über Grund in 2,2 km,
   stündlich bis +24 h, danach 3-stündlich): u, v und das echte `w`. **Gerechnet in der HÖHE über

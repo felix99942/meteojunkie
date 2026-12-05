@@ -131,6 +131,28 @@ VARIABLES = {
     # Äquivalentpotentielle Temperatur auf 850 hPa (seit 2026-11-15, alle Modelle) aus
     # T und relativer Feuchte derselben Fläche — die klassische θe-Höhenkarte
     'thetae850': {'lo': 200.0, 'step': 0.5, 'unit': 'K'},
+    # Niederschlagsart (seit 2026-12-05, nur C-LAEF `pt`): KATEGORIE statt Messwert, die
+    # Klasse aus `PTYPE_CLASS` als Wert (0 = kein Niederschlag). Die Anzeige tastet den
+    # nächsten Gitterpunkt ab statt zu interpolieren — zwischen Schnee (7) und Regen (1)
+    # läge sonst „gefrierend" (4).
+    'ptype': {'lo': 0.0, 'step': 1.0, 'unit': '', 'encoding': 'category'},
+}
+
+# GeoSphere-Code von `pt` („severe precipitation type", `flag_value` im NetCDF,
+# gemessen 2026-12-05) → Klasse der Anzeige (`PTYPE_CLASSES` in src/config/globe.ts).
+# Zusammengefasst: die drei Schneearten zu „Schnee", Eiskörner und Graupel zu einer
+# Klasse, gefrierender Regen und Niesel zu „gefrierend"; „zeitweise" bleibt eigene
+# Klasse (blasser gezeigt).
+PTYPE_CLASS = {
+    0: 0,                                   # kein Niederschlag
+    1: 1, 201: 2,                           # Regen, zeitweise
+    11: 3,                                  # Niesel
+    3: 4, 12: 4,                            # gefrierender Regen / Niesel
+    7: 5, 207: 6,                           # Schneeregen, zeitweise
+    5: 7, 6: 7, 193: 7,                     # trockener / nasser / feuchter Schnee
+    205: 8, 206: 8, 213: 8,                 # Schnee zeitweise
+    8: 9, 9: 9,                             # Eiskörner, Graupel
+    10: 10,                                 # Hagel
 }
 
 # Druckflächen für Temperatur und Wind (seit 2026-11-15, auf Wunsch die STANDARDflächen,
@@ -158,6 +180,7 @@ NEEDS = {
     'thetae': ('t2m', 'td2m', 'ps'),
     'thetae850': ('t850', 'rh850'),
     'precipphase': ('tp', 'sf', 'snowlmt'),
+    'ptype': ('ptype',),
 }
 for _p in LEVELS:
     NEEDS.setdefault(f't{_p}', (f't{_p}',))
@@ -165,7 +188,7 @@ for _p in LEVELS:
 # Größen, die nicht jedes Modell hat — ihr Fehlen ist kein Fehler
 OPTIONAL = {
     'gust', 'precip', 'precipsum', 'clouds', 'swh', 'pp1d', 'sst', 'hzerocl', 'newsnow',
-    'thetae', 'thetae850', 'precipphase',
+    'thetae', 'thetae850', 'precipphase', 'ptype',
     # Druckflächen: nicht jedes Modell führt jede (850-hPa-Temperatur und 300-hPa-Wind
     # haben alle und bleiben Pflicht)
     *(v for p in LEVELS for v in (f't{p}', f'wind{p}', f'uv{p}') if v not in ('t850', 'wind300', 'uv300')),
@@ -410,6 +433,20 @@ def derive(var: str, f: dict, prev_tp, step: int, prev_step: int | None):
         return np.maximum(0.0, f['hsnow']) * 100.0
     if var == 'hzerocl':
         return f['hzerocl']
+    if var == 'ptype':
+        # bei +0 gibt es kein Intervall, `pt` fehlt überall — kein Bild
+        pt = f['ptype']
+        ok = np.isfinite(pt)
+        if not ok.any():
+            return None
+        lut = np.zeros(256, np.float32)  # unbekannter Code → kein Niederschlag
+        for code, cls in PTYPE_CLASS.items():
+            lut[code] = cls
+        idx = np.clip(np.nan_to_num(pt, nan=0.0), 0, 255).astype(np.int32)
+        unknown = set(np.unique(idx[ok]).tolist()) - set(PTYPE_CLASS)
+        if unknown:
+            print(f'  ! ptype: unbekannte Codes {sorted(unknown)} bei +{step} h → als kein Niederschlag', file=sys.stderr)
+        return np.where(ok, lut[idx], np.nan)
     raise KeyError(var)
 
 
@@ -660,6 +697,7 @@ def ingest(
             encode_rgb3(values) if enc == 'rgb3'
             else encode_uv8(values, spec['step']) if enc == 'uv8'
             else encode_phase(values, spec['lo'], spec['step']) if enc == 'phase'
+            # 'category' kodiert wie üblich (Klasse als Wert), nur die Anzeige ist anders
             else encode(values, spec['lo'], spec['step'])
         )
         path = state[m]['tmp'] / var / f'{step:03d}.webp'
