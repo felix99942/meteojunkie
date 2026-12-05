@@ -800,6 +800,26 @@
   „zeitweise" gleiche Farbe blasser, gefrierend in Magenta. Tests `globeCategory.test.ts`.
   Gemessen: ~1–4 KB je Bild, 248 KB je Lauf. Bei +0 ist `pt` überall 0 (Bild leer, kein
   Fehlen). Am 05.12. lag gefrierender Regen bei +1 h um Zürich und ab +14 h im Jura.
+  **SIGNIFIKANTES WETTER (TAG)** (`sigwx`, seit 2026-12-05, auf Wunsch, nur C-LAEF): EINE
+  Karte über alle Gefahren, je ORTSTAG (Europe/Vienna, auf Wunsch feste Tage statt gleitendem
+  Fenster). Farbe = höchste Warnstufe (gelb/orange/rot/violett, `SIGWX_CLASSES`), Symbol =
+  Gefahr (je Bildschirmblock an der Stelle der höchsten Stufe, `fieldMaxima` Modus `sigwx`,
+  ohne Haken immer an), am Zeiger ALLE Gefahren des Orts. Gefahren und Schwellen in
+  `SIGWX_HAZARDS`/`SIGWX_THRESH` (`nwp_common.py`), Texte in `SIGWX_HAZARDS` (`globe.ts`) —
+  beide Listen in derselben Reihenfolge halten: Böen 75/100/118/140 km/h, Starkregen
+  10/20/35/50 mm/h, Dauerregen 40/70/100/150 mm/Tag, Neuschnee 15/30/50/80 cm/Tag, Glatteis
+  (`pt` gefrierend) 1 h orange / ≥ 3 h rot, Graupel gelb / Hagel rot, Gewitterpotenzial CAPE
+  500/1000/2000 in einer Stunde mit ≥ 0,5 mm, Hitze ≥ 30/35, Kälte ≤ −15/−20 °C. **Feste
+  Schwellen, NICHT höhenabhängig** (auf Wunsch: „für Berggeher sind Orkanböen am Gipfel
+  trotzdem gefährlich") — der Hauptkamm ist bei Sturm rot, das ist gewollt. Arbeitsstand wie
+  die Farbskalen. Kodierung `encoding: 'sigwx'`: 3 Bit je Gefahr in RGB (24 Bit, 8 Gefahren),
+  Kälte als Bit 2 im Temperaturfeld; der Browser macht daraus Codes = höchste Stufe + 1 und
+  zeichnet wie die Niederschlagsart (gewichtete Mehrheit). **Jeder Schritt eines Tages
+  bekommt DASSELBE Bild** (geschrieben, sobald der Tag abgeschlossen ist, `sigwx_step`/
+  `sigwx_flush`): der Zeitschieber wählt so den Tag ohne eigene Zeitlogik. Angebrochene Tage
+  (erster/letzter des Laufs) stehen in der Legende mit Uhrzeit („Sa 05.12., 16–24 Uhr",
+  `sigwxDayLabel`) — sonst sähe der erste Tag harmloser aus, als er ist. Keine Spitzenwerte
+  am Zeiger (nur Stufe und Schwelle); die stehen in den Einzelkarten.
   **3D-WINDPARTIKEL AUS DEM WINDVOLUMEN VON ICON-D2** (`render/wind3dLayer.ts`, `config/wind3d.ts`,
   `api/wind3d.ts`; im Querschnitt-Ingest mit erzeugt, Flächen bis 1,5 km über Grund in 2,2 km,
   stündlich bis +24 h, danach 3-stündlich): u, v und das echte `w`. **Gerechnet in der HÖHE über

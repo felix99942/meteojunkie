@@ -21,7 +21,7 @@
 // 70 km/h, Feuchte unter 50 % … sind durchsichtig).
 
 import maplibregl from 'maplibre-gl'
-import { formatReadout, sampleField, type GlobeField } from '../config/globe'
+import { formatReadout, sampleField, SIGWX_CLASSES, SIGWX_HAZARDS, sigwxEntries, type GlobeField } from '../config/globe'
 import { colorForValue, type ColorScale } from '../config/colorscales'
 import { formatMax, inFilledArea, maxInBox, spacedMaxima, valueGrid, type FieldMax } from '../config/globeMaxima'
 
@@ -32,11 +32,18 @@ export interface MaximaOptions {
   decimals: number
   /** Unterste eingefärbte Stufe (Feldeinheit) — Zahlen nur in einer Farbfläche. */
   fillMin: number
-  /** 'max' = örtliche Höchstwerte (Vorgabe), 'grid' = Werte im festen Raster */
-  mode?: 'max' | 'grid'
+  /**
+   * 'max' = örtliche Höchstwerte (Vorgabe), 'grid' = Werte im festen Raster,
+   * 'sigwx' = Signifikantes Wetter: je Block die Stelle der höchsten Stufe, dort ein
+   * Symbol je Gefahr dieser Stufe (höchstens zwei) statt einer Zahl
+   */
+  mode?: 'max' | 'grid' | 'sigwx'
   /** Nur `grid`: Skala der Größe — beschriftet wird nur, was sie einfärbt */
   scale?: ColorScale
 }
+
+/** Signifikantes Wetter: Symbole ab Stufe 1 (gelb). */
+export const SIGWX_MAXIMA: MaximaOptions = { min: 1, decimals: 0, fillMin: 1, mode: 'sigwx' }
 
 /** Abstand der Rasterwerte in Bildschirm-px (Modus `grid`) */
 const GRID_PX = 70
@@ -68,7 +75,7 @@ export function addFieldMaxima(map: maplibregl.Map, avoid?: string) {
     return Math.hypot(back.x - p.x, back.y - p.y) < 2 ? ll : null
   }
 
-  type Cand = { lat: number; lon: number; x: number; y: number; text: string }
+  type Cand = { lat: number; lon: number; x: number; y: number; text: string; idx?: number }
 
   const maxCandidates = (f: GlobeField, W: number, H: number): Cand[] => {
     const cols = Math.ceil(W / BLOCK_PX)
@@ -97,7 +104,8 @@ export function addFieldMaxima(map: maplibregl.Map, avoid?: string) {
           continue
         }
         const m = maxInBox(f, w, Math.min(...lats), e, Math.max(...lats))
-        blocks.push(m && inFilledArea(f, m.idx, opts.fillMin) ? m : null)
+        // Signifikantes Wetter: auch eine einzelne Zelle (Glatteis, Hagel) bekommt ihr Symbol
+        blocks.push(m && (opts.mode === 'sigwx' ? m.value >= opts.fillMin : inFilledArea(f, m.idx, opts.fillMin)) ? m : null)
       }
     }
     const cands = blocks
@@ -146,15 +154,19 @@ export function addFieldMaxima(map: maplibregl.Map, avoid?: string) {
       if (p.x < 12 || p.y < 10 || p.x > W - 12 || p.y > H - 10) continue
       if (busy.some((b) => p.x > b.x0 - 14 && p.x < b.x1 + 14 && p.y > b.y0 - 8 && p.y < b.y1 + 8)) continue
       if (!onMap(p)) continue
+      const badge = opts.mode === 'sigwx' && field.bits && m.idx != null ? sigwxBadge(field.bits[m.idx]) : null
+      if (opts.mode === 'sigwx' && !badge) continue
       const text = m.text
-      const hw = text.length * 4 + 3
+      const hw = badge ? 10 * badge.childElementCount + 4 : text.length * 4 + 3
       const dy = [0, 15, -15].find((d) =>
         !names.some((b) => p.x + hw > b.x0 && p.x - hw < b.x1 && p.y + d + 8 > b.y0 && p.y + d - 8 < b.y1),
       )
       if (dy == null) continue
-      const el = document.createElement('div')
-      el.className = 'globe-max'
-      el.textContent = text
+      const el = badge ?? document.createElement('div')
+      if (!badge) {
+        el.className = 'globe-max'
+        el.textContent = text
+      }
       markers.push(new maplibregl.Marker({ element: el, offset: [0, dy] }).setLngLat([m.lon, m.lat]).addTo(map))
     }
   }
@@ -173,6 +185,24 @@ export function addFieldMaxima(map: maplibregl.Map, avoid?: string) {
       clear()
     },
   }
+}
+
+/** Symbol(e) der schwersten Gefahr(en) an einer Zelle, in der Farbe ihrer Stufe. */
+function sigwxBadge(bits: number): HTMLElement | null {
+  const all = sigwxEntries(bits)
+  if (!all.length) return null
+  const top = all.filter((e) => e.level === all[0].level).slice(0, 2)
+  const el = document.createElement('div')
+  el.className = 'sigwx-badge'
+  el.title = all.map((e) => `${e.label}: ${e.text}`).join('\n')
+  for (const e of top) {
+    const i = document.createElement('span')
+    i.className = 'sigwx-icon'
+    i.style.background = SIGWX_CLASSES[e.level].color
+    i.innerHTML = `<svg viewBox="0 0 16 16" width="13" height="13"><path d="${SIGWX_HAZARDS[e.hazard].icon}"/></svg>`
+    el.appendChild(i)
+  }
+  return el
 }
 
 function overlayRects(map: maplibregl.Map, selector?: string) {

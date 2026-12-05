@@ -372,7 +372,7 @@ describe('Registry', () => {
   it('schaltet Linien und Partikel nur bei Flächengrößen ab, nicht bei der Relativen Topografie', () => {
     const off = GLOBE_VARIABLES.filter(overlaysOffFor).map((v) => v.id).sort()
     expect(off).toEqual([
-      'cape', 'hzerocl', 'newsnow', 'precip', 'precipsum', 'ptype', 'rh700', 'snow',
+      'cape', 'hzerocl', 'newsnow', 'precip', 'precipsum', 'ptype', 'rh700', 'sigwx', 'snow',
       't1000', 't200', 't250', 't2m', 't300', 't500', 't700', 't850', 't925', 't950',
       'tcwv', 'td2m', 'thetae850',
     ])

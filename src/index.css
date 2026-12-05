@@ -1754,6 +1754,67 @@ button:focus-visible {
     -1px 0 3px #000;
 }
 
+/* Signifikantes Wetter: Symbol je Gefahr in der Farbe der Stufe, dunkler Strich */
+.sigwx-badge {
+  display: flex;
+  gap: 2px;
+  pointer-events: auto;
+  cursor: default;
+}
+
+.sigwx-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  border: 1.5px solid #111;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+.sigwx-icon svg,
+.sigwx-legend-icon {
+  fill: none;
+  stroke: #111;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sigwx-legend-icon {
+  stroke: var(--ink);
+}
+
+.sigwx-legend-break {
+  flex-basis: 100%;
+  height: 0;
+}
+
+.sigwx-read {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 10px;
+  font-weight: 600;
+}
+
+.sigwx-read:last-child {
+  margin-right: 0;
+}
+
+.sigwx-read i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.sigwx-day {
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
 .globe-legend-max {
   color: var(--ink);
   font-weight: 600;

@@ -61,7 +61,7 @@ GROUPS = (('2t', '2r', 'msl', '10u', '10v', '10fg', 'tcc', 'cape', 'snowlmt', 't
 STEPS = list(range(0, 61))
 VARIABLES = {
     't2m', 'td2m', 'msl', 'precip', 'precipsum', 'newsnow', 'precipphase',
-    'wind10', 'uv10', 'gust', 'tcc', 'cape', 'ptype',
+    'wind10', 'uv10', 'gust', 'tcc', 'cape', 'ptype', 'sigwx',
 }
 UA = {'User-Agent': 'meteo-workbench ingest'}
 # Höchstens 6 Abfragen gleichzeitig: die Grenze von 5 je Sekunde zählt STARTS, eine
@@ -218,7 +218,7 @@ def main() -> None:
         MODEL, LABEL, run, steps, fetch_step,
         step_window=6, field_workers=8, encode_workers=6,
         only=VARIABLES,
-        optional={'precip', 'precipsum', 'newsnow', 'precipphase', 'gust', 'ptype'},
+        optional={'precip', 'precipsum', 'newsnow', 'precipphase', 'gust', 'ptype', 'sigwx'},
         points=True,
     )
 

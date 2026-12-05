@@ -29,7 +29,7 @@ export type GlobeVarId =
   | `t${PressureLevel}` | `wind${PressureLevel}` | `uv${PressureLevel}` | 'thetae850'
   | 'swh' | 'pp1d' | 'sst'
   | 'precipsum' | 'cape' | 'td2m' | 'rh700' | 'tcwv' | 'snow' | 'hzerocl' | 'newsnow' | 'thetae' | 'precipphase'
-  | 'ptype'
+  | 'ptype' | 'sigwx'
 
 /**
  * Druckflächen für Temperatur und Wind (seit 2026-11-15, auf Wunsch die
@@ -142,6 +142,91 @@ export function sampleCategory(f: GlobeField, lat: number, lon: number): number 
   return k < 0 ? NaN : k
 }
 
+/**
+ * Signifikantes Wetter (`sigwx`, nur C-LAEF): je Ortstag die höchste Warnstufe je Gefahr.
+ * Reihenfolge = Bit-Reihenfolge des Ingests (`SIGWX_HAZARDS` in scripts/nwp_common.py),
+ * dort stehen auch die Schwellen. `levels[k-1]` beschreibt Stufe k; null = gibt es nicht.
+ * Temperatur trägt Hitze in Stufe 1/2 und Kälte mit gesetztem Bit 2 (Wert 5/6).
+ */
+export interface SigwxHazard {
+  id: string
+  label: string
+  /** Symbol auf der Karte und in der Legende (SVG-Pfad, Ansicht 0 0 16 16, nur Strich). */
+  icon: string
+  levels: (string | null)[]
+}
+export const SIGWX_HAZARDS: SigwxHazard[] = [
+  { id: 'gust', label: 'Böen', icon: 'M2 5h8a2 2 0 1 0-2-2M2 8h11a2 2 0 1 1-2 2M2 11h6', levels: ['≥ 75 km/h', '≥ 100 km/h', 'Orkan ≥ 118 km/h', '≥ 140 km/h'] },
+  { id: 'rain1h', label: 'Starkregen', icon: 'M8 2C6 6 4.5 8 4.5 10a3.5 3.5 0 0 0 7 0C11.5 8 10 6 8 2z', levels: ['≥ 10 mm/h', '≥ 20 mm/h', '≥ 35 mm/h', '≥ 50 mm/h'] },
+  { id: 'rainday', label: 'Dauerregen', icon: 'M5 3C4 5 3 6 3 7.5a2 2 0 0 0 4 0C7 6 6 5 5 3zM11 7c-1 2-2 3-2 4.5a2 2 0 0 0 4 0c0-1.5-1-2.5-2-4.5z', levels: ['≥ 40 mm/Tag', '≥ 70 mm/Tag', '≥ 100 mm/Tag', '≥ 150 mm/Tag'] },
+  { id: 'snowday', label: 'Neuschnee', icon: 'M8 1.5v13M2.4 4.75l11.2 6.5M2.4 11.25l11.2-6.5M6.5 2.5 8 4l1.5-1.5M6.5 13.5 8 12l1.5 1.5', levels: ['≥ 15 cm', '≥ 30 cm', '≥ 50 cm', '≥ 80 cm'] },
+  { id: 'freezing', label: 'Glatteis', icon: 'M8 1.5C6.5 4.5 5 6 5 7.8a3 3 0 0 0 6 0C11 6 9.5 4.5 8 1.5zM2 13.5h12M4 13.5l-1.5 1.5M8 13.5 6.5 15M12 13.5 10.5 15', levels: [null, 'gefrierender Regen', 'gefrierender Regen ≥ 3 h', null] },
+  { id: 'hail', label: 'Graupel/Hagel', icon: 'M5 5.5a2 2 0 1 0 0 .01M11 5.5a2 2 0 1 0 0 .01M8 11a2 2 0 1 0 0 .01', levels: ['Graupel/Eiskörner', null, 'Hagel', null] },
+  { id: 'thunder', label: 'Gewitterpotenzial', icon: 'M9.5 1.5 4 9h4l-1.5 5.5L12 7H8z', levels: ['CAPE ≥ 500 J/kg mit Regen', 'CAPE ≥ 1000 J/kg mit Regen', 'CAPE ≥ 2000 J/kg mit Regen', null] },
+  { id: 'temp', label: 'Hitze/Kälte', icon: 'M8 2v8M6.5 3.5v6.6a2.6 2.6 0 1 0 3 0V3.5a1.5 1.5 0 0 0-3 0z', levels: ['Hitze ≥ 30 °C', 'Hitze ≥ 35 °C', null, null] },
+]
+const SIGWX_COLD_LEVELS = ['Kälte ≤ −15 °C', 'Kälte ≤ −20 °C']
+
+/** Farben der Warnstufen (Meteoalarm-Reihe), Index = Stufe; 0 durchsichtig. */
+export const SIGWX_CLASSES: PtypeClass[] = [
+  { label: 'keine', color: '#000000', alpha: 0 },
+  // Gelb kräftiger: halbtransparent über der dunklen Grundkarte wurde es olivbraun
+  { label: 'gelb', color: '#ffe01a', alpha: 0.72 },
+  { label: 'orange', color: '#ff8a1f', alpha: 0.75 },
+  { label: 'rot', color: '#ee2a32', alpha: 0.8 },
+  { label: 'violett', color: '#b04ae6', alpha: 0.85 },
+]
+
+/** Stufe 0–4 einer Gefahr aus dem Bitfeld (Kälte-Bit herausgerechnet). */
+export function sigwxLevel(bits: number, hazard: number): number {
+  const v = (bits >>> (3 * hazard)) & 7
+  return hazard === SIGWX_TEMP ? v & 3 : v
+}
+const SIGWX_TEMP = 7
+
+/** Höchste Stufe aller Gefahren. */
+export function sigwxMaxLevel(bits: number): number {
+  let m = 0
+  for (let h = 0; h < SIGWX_HAZARDS.length; h++) m = Math.max(m, sigwxLevel(bits, h))
+  return m
+}
+
+export interface SigwxEntry {
+  hazard: number
+  level: number
+  label: string
+  text: string
+}
+
+/** Alle Gefahren eines Bitfelds, die schwerste zuerst. */
+export function sigwxEntries(bits: number): SigwxEntry[] {
+  const out: SigwxEntry[] = []
+  SIGWX_HAZARDS.forEach((h, i) => {
+    const level = sigwxLevel(bits, i)
+    if (!level) return
+    const cold = i === SIGWX_TEMP && ((bits >>> (3 * i)) & 4) !== 0
+    const text = (cold ? SIGWX_COLD_LEVELS[level - 1] : h.levels[level - 1]) ?? ''
+    out.push({ hazard: i, level, label: cold ? 'Kälte' : h.id === 'temp' ? 'Hitze' : h.label, text })
+  })
+  return out.sort((a, b) => b.level - a.level || a.hazard - b.hazard)
+}
+
+/** Gefahren am Punkt (nächster Gitterpunkt), leer ohne Feld/außerhalb. */
+export function sampleSigwx(f: GlobeField, lat: number, lon: number): SigwxEntry[] | null {
+  if (!f.bits) return null
+  const gx = gridX(f.grid, lon)
+  const gy = gridY(f.grid, lat)
+  if (gx == null || gy == null) return null
+  const i = Math.round(gx) % f.grid.ni
+  const j = Math.min(f.grid.nj - 1, Math.round(gy))
+  return sigwxEntries(f.bits[j * f.grid.ni + i])
+}
+
+/** Ortstag (Europe/Vienna) eines Termins als Schlüssel „JJJJ-MM-TT". */
+export function viennaDay(ms: number): string {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Vienna', year: 'numeric', month: '2-digit', day: '2-digit' }).format(ms)
+}
+
 export interface GlobeVariable {
   id: GlobeVarId
   label: string
@@ -174,7 +259,7 @@ export interface GlobeVariable {
    * 'category': Klassen statt Messwert (Niederschlagsart), Farben aus
    * `PTYPE_CLASSES`, abgetastet am NÄCHSTEN Gitterpunkt — `scale` gilt nicht.
    */
-  kind?: 'rgb3' | 'phase' | 'category'
+  kind?: 'rgb3' | 'phase' | 'category' | 'sigwx'
 }
 
 /**
@@ -742,6 +827,17 @@ export const GLOBE_VARIABLES: GlobeVariable[] = [
     kind: 'category',
   },
   {
+    id: 'sigwx',
+    group: 'Niederschlag & Feuchte',
+    label: 'Signifikantes Wetter (Tag)',
+    title:
+      'Höchste Warnstufe des ORTSTAGS über alle Gefahren: Böen, Starkregen, Dauerregen, Neuschnee, Glatteis, Graupel/Hagel, Gewitterpotenzial, Hitze/Kälte. Farbe = Stufe (gelb, orange, rot, violett), Symbol = Gefahr, am Zeiger alle Gefahren des Orts. Feste Schwellen, nicht höhenabhängig — Orkanböen am Gipfel zählen. Der Zeitschieber wählt den Tag; am ersten und letzten Tag nur der Teil, den der Lauf abdeckt. Nur C-LAEF.',
+    scale: PTYPE_DUMMY_SCALE,
+    decimals: 0,
+    legendEvery: 1,
+    kind: 'sigwx',
+  },
+  {
     id: 'rh700',
     group: 'Niederschlag & Feuchte',
     label: 'Relative Feuchte 700 hPa',
@@ -1166,7 +1262,7 @@ export interface GlobeVarMeta {
    *   (`uv10` 0,5 m/s, `uv300` 1 m/s — der Strahlstrom reicht über 63,5 m/s)
    * 'phase' = Code in R+G wie sonst, dazu in B die Schnee-Höhe (`phaseLineM`)
    */
-  encoding?: 'rgb3' | 'uv8' | 'phase' | 'category'
+  encoding?: 'rgb3' | 'uv8' | 'phase' | 'category' | 'sigwx'
 }
 
 /** Intervall (h) des Werts zum Schritt, oder undefined für Termingrößen. */
@@ -1259,6 +1355,23 @@ export interface GlobeField {
   uv?: Uint8Array
   /** Nur Phasen-Summe: je Zelle die Schnee-Höhe als B-Kanal (`phaseLineM`). */
   zline?: Uint8Array
+  /** Nur Signifikantes Wetter: je Zelle 3 Bit Warnstufe je Gefahr (`SIGWX_HAZARDS`). */
+  bits?: Uint32Array
+}
+
+/**
+ * RGBA eines Bilds „Signifikantes Wetter" → Bits je Zelle und als Codes die HÖCHSTE
+ * Stufe aller Gefahren + 1 (gezeichnet wie eine Kategorie, `SIGWX_CLASSES`).
+ */
+export function decodeSigwx(rgba: ArrayLike<number>, count: number): { bits: Uint32Array; codes: Uint16Array } {
+  const bits = new Uint32Array(count)
+  const codes = new Uint16Array(count)
+  for (let i = 0; i < count; i++) {
+    const b = (rgba[4 * i] << 16) | (rgba[4 * i + 1] << 8) | rgba[4 * i + 2]
+    bits[i] = b
+    codes[i] = sigwxMaxLevel(b) + 1
+  }
+  return { bits, codes }
 }
 
 /** RGBA eines Phasenbilds → B-Kanal je Zelle (die Codes kommen über `decodeCodes`). */
@@ -1516,4 +1629,33 @@ export function formatReadout(value: number, decimals: number): string {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   })
+}
+
+/**
+ * Welcher Ortstag die Karte „Signifikantes Wetter" zum Schritt zeigt, z. B.
+ * „Sa 05.12." oder „Sa 05.12., 16–24 Uhr", wenn der Lauf den Tag nur zum Teil
+ * abdeckt (erster und letzter Tag) — eine Tageskarte ohne diese Angabe sähe am
+ * ersten Tag harmloser aus, als der Tag ist.
+ */
+export function sigwxDayLabel(meta: GlobeMeta, step: number): string {
+  const steps = meta.variables.sigwx?.steps ?? []
+  const day = sigwxDay(meta, step)
+  const same = steps.filter((s) => sigwxDay(meta, s) === day)
+  // Name aus der Mitte der abgedeckten Stunde, nicht aus dem Termin (00 Uhr = Vortag)
+  const ms = validMs(meta, step) - (step ? HOUR / 2 : 0)
+  const name = new Intl.DateTimeFormat('de-AT', { timeZone: 'Europe/Vienna', weekday: 'short', day: '2-digit', month: '2-digit' }).format(ms)
+  if (!same.length) return name
+  // `formatToParts`: `format` liefert in de-AT „16 Uhr", als Zahl NaN
+  const hourFmt = new Intl.DateTimeFormat('de-AT', { timeZone: 'Europe/Vienna', hour: 'numeric', hourCycle: 'h23' })
+  const hour = (s: number) => Number(hourFmt.formatToParts(validMs(meta, s)).find((p) => p.type === 'hour')?.value)
+  const first = same[0]
+  const last = same[same.length - 1]
+  const from = first === 0 ? hour(0) : hour(first) - 1
+  const to = hour(last) || 24
+  return from <= 0 && to >= 24 ? name : `${name}, ${from}–${to} Uhr`
+}
+
+/** Ortstag eines Schritts der Tageskarte — Stundenwerte zählen zur Stunde davor (wie `sigwx_step`). */
+function sigwxDay(meta: GlobeMeta, step: number): string {
+  return viennaDay(validMs(meta, step) - (step ? HOUR : 0))
 }

@@ -38,7 +38,8 @@ import { CONTOUR_STYLES, smoothField } from '../render/globeContours'
 import { Wind3dLayer, WIND3D_LAYER } from '../render/wind3dLayer'
 import { nearestWind3dStep, sampleWind3dAtHeight, speedColor } from '../config/wind3d'
 import { loadWind3dField, loadWind3dMeta, type Wind3dMeta } from '../api/wind3d'
-import { addFieldMaxima } from '../render/fieldMaxima'
+import { addFieldMaxima, SIGWX_MAXIMA } from '../render/fieldMaxima'
+import { SigwxLegend, SigwxReadout } from './Sigwx'
 import { MAXIMA_OPTIONS } from '../config/globeMaxima'
 import { runLabel, validLabel } from '../config/globeFormat'
 import { WindParticles } from '../render/windParticles'
@@ -59,6 +60,8 @@ import {
   PTYPE_CLASSES,
   PTYPE_LEGEND,
   sampleCategory,
+  sampleSigwx,
+  sigwxDayLabel,
   samplePhaseLine,
   WIND3D_MODEL,
   getGlobeModel,
@@ -919,17 +922,20 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
   }, [mapReady])
   const maximaOpts = MAXIMA_OPTIONS[varId]
   const interval = step != null ? intervalHours(vm, step) : undefined
+  const sigwxOn = variable.kind === 'sigwx'
   useEffect(() => {
     maximaRef.current?.set(
-      // IMMER an, ohne Haken (auf Wunsch, 2026-11-03)
-      maximaOpts && field ? field : null,
-      maximaOpts && {
-        min: maximaOpts.min,
-        decimals: maximaOpts.decimals,
-        fillMin: maximaOpts.fillMin,
-      },
+      // IMMER an, ohne Haken (auf Wunsch, 2026-11-03); Signifikantes Wetter mit Symbolen
+      (maximaOpts || sigwxOn) && field ? field : null,
+      sigwxOn
+        ? SIGWX_MAXIMA
+        : maximaOpts && {
+            min: maximaOpts.min,
+            decimals: maximaOpts.decimals,
+            fillMin: maximaOpts.fillMin,
+          },
     )
-  }, [mapReady, maximaOpts, field])
+  }, [mapReady, maximaOpts, field, sigwxOn])
 
   const readValue =
     readout && field && !field.rgb
@@ -1386,7 +1392,9 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
                   {Math.abs(((readout.lon + 540) % 360) - 180).toFixed(2)}° {((readout.lon + 540) % 360) - 180 >= 0 ? 'O' : 'W'}
                 </span>
                 <strong>
-                  {variable.kind === 'rgb3'
+                  {variable.kind === 'sigwx' && field
+                    ? <SigwxReadout entries={sampleSigwx(field, readout.lat, readout.lon)} />
+                    : variable.kind === 'rgb3'
                     ? readLayers
                       ? `hoch ${toOcta(readLayers.high)}/8 · mittel ${toOcta(readLayers.mid)}/8 · tief ${toOcta(readLayers.low)}/8`
                       : field ? `außerhalb ${model.label}` : '—'
@@ -1454,6 +1462,11 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
                 ))}
               </div>
             </div>
+          ) : variable.kind === 'sigwx' ? (
+            <>
+              <span className="sigwx-day">{meta && step != null ? sigwxDayLabel(meta, step) : ''}</span>
+              <SigwxLegend />
+            </>
           ) : variable.kind === 'category' ? (
             <div className="gmp-legend-cats">
               {PTYPE_LEGEND.map((k) => (

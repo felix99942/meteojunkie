@@ -13,7 +13,8 @@ import { BASE_STYLE, buildGraticuleBox, EMPTY_FC, loadBasemap, OVERLAY_INSERT_BE
 import { CLOUD_LAYER_ALPHA, CLOUD_LAYER_RAMPS, CLOUD_OCTA_ALPHA, globeTileUrl, GLOBE_TILE_SIZE } from '../render/globeTiles'
 import { globeBandUrl, registerGlobeProtocol } from '../render/globeProtocol'
 import { addWorldLabels } from '../render/worldLabels'
-import { addFieldMaxima } from '../render/fieldMaxima'
+import { addFieldMaxima, SIGWX_MAXIMA } from '../render/fieldMaxima'
+import { SigwxLegend, SigwxReadout } from './Sigwx'
 import { addTopoLayer, GLOBE_TOPO_LAYER } from '../render/globeTopo'
 import { createTileQueue, type TileQueue } from '../render/tileQueue'
 import { WindBarbs } from '../render/windBarbs'
@@ -31,6 +32,8 @@ import {
   PTYPE_CLASSES,
   PTYPE_LEGEND,
   sampleCategory,
+  sampleSigwx,
+  sigwxDayLabel,
   runMs,
   sampleWind,
   getGlobeModel,
@@ -337,10 +340,14 @@ export function GlobeMapPanel(props: Props) {
   // Wo es Kantenlinien gibt, stehen die Zahlen an den Linien — kein Raster
   // (das Raster sah über den Temperaturflächen unruhig aus, gemeldet)
   const gridMode = !maximaOpts && !variable.kind && !band
+  const sigwxOn = variable.kind === 'sigwx'
   useEffect(() => {
     maximaRef.current?.set(
-      numbersOn && field && (maximaOpts || gridMode) ? field : null,
-      maximaOpts
+      // Signifikantes Wetter: die Symbole SIND die Aussage, ohne Haken immer an
+      sigwxOn ? field : numbersOn && field && (maximaOpts || gridMode) ? field : null,
+      sigwxOn
+        ? SIGWX_MAXIMA
+        : maximaOpts
         ? {
             min: maximaOpts.min,
             decimals: maximaOpts.decimals,
@@ -348,7 +355,7 @@ export function GlobeMapPanel(props: Props) {
           }
         : { min: -Infinity, decimals: variable.decimals, fillMin: -Infinity, mode: 'grid', scale: variable.scale },
     )
-  }, [ready, numbersOn, maximaOpts, gridMode, field, variable])
+  }, [ready, numbersOn, maximaOpts, gridMode, field, variable, sigwxOn])
 
   // --- Legende und Werte -------------------------------------------------------
   const legend = useMemo(() => {
@@ -422,7 +429,9 @@ export function GlobeMapPanel(props: Props) {
         {msg && <div className="gmp-msg">{msg}</div>}
         {hover && (
           <div className="gmp-readout">
-            {Number.isFinite(readValue)
+            {variable.kind === 'sigwx' && field
+              ? <SigwxReadout entries={sampleSigwx(field, hover.lat, hover.lon)} />
+              : Number.isFinite(readValue)
               ? variable.kind === 'category'
                 ? (PTYPE_CLASSES[readValue]?.label ?? '—')
                 : cfg.varId === 'precip'
@@ -487,7 +496,13 @@ export function GlobeMapPanel(props: Props) {
             </div>
           </div>
         )}
-        {variable.kind === 'category' && (
+        {variable.kind === 'sigwx' && vm && (
+          <div className="gmp-legend" title={variable.title}>
+            <span className="gmp-legend-cap">{meta && step != null ? sigwxDayLabel(meta, step) : 'Tag'} · höchste Stufe</span>
+            <SigwxLegend />
+          </div>
+        )}
+        {variable.kind === 'category' && vm && (
           <div className="gmp-legend" title={variable.title}>
             <span className="gmp-legend-cap">Niederschlagsart · blasser = zeitweise</span>
             <div className="gmp-legend-cats">
@@ -525,3 +540,4 @@ export function GlobeMapPanel(props: Props) {
     </div>
   )
 }
+

@@ -22,12 +22,14 @@ import {
   decodeCodes,
   decodePhaseLine,
   decodeRgb3,
+  decodeSigwx,
   decodeUv8,
   displayScale,
   getGlobeVariable,
   PHASE_RAIN_SCALE,
   PHASE_SNOW_SCALE,
   PTYPE_CLASSES,
+  SIGWX_CLASSES,
   type GlobeField,
 } from '../config/globe'
 import { colorizeCategoryTile, colorizePhaseTile, colorizeRgbTile, colorizeTile, GLOBE_TILE_SIZE } from './globeTiles'
@@ -66,6 +68,7 @@ function loadField(src: FieldSource): Promise<GlobeField> {
     const base = { grid: src.grid, lo: src.lo, step: src.step }
     if (src.encoding === 'uv8') return { ...base, codes: new Uint16Array(0), uv: decodeUv8(data, w * h) }
     if (src.encoding === 'rgb3') return { ...base, codes: new Uint16Array(0), rgb: decodeRgb3(data, w * h) }
+    if (src.encoding === 'sigwx') return { ...base, ...decodeSigwx(data, w * h) }
     if (src.encoding === 'phase') return { ...base, codes: decodeCodes(data, w * h), zline: decodePhaseLine(data, w * h) }
     return { ...base, codes: decodeCodes(data, w * h) }
   })()
@@ -241,7 +244,9 @@ async function run(job: Extract<WorkerRequest, { type: 'tile' | 'field' }>): Pro
       if (f.rgb) out.rgb = f.rgb.slice()
       if (f.uv) out.uv = f.uv.slice()
       if (f.zline) out.zline = f.zline.slice()
+      if (f.bits) out.bits = f.bits.slice()
       const tr: Transferable[] = [out.codes.buffer]
+      if (out.bits) tr.push(out.bits.buffer)
       if (out.rgb) tr.push(out.rgb.buffer)
       if (out.uv) tr.push(out.uv.buffer)
       if (out.zline) tr.push(out.zline.buffer)
@@ -264,6 +269,8 @@ async function run(job: Extract<WorkerRequest, { type: 'tile' | 'field' }>): Pro
           ? colorizeRgbTile(f, z, x, y)
           : job.src.encoding === 'category'
             ? colorizeCategoryTile(f, PTYPE_CLASSES, z, x, y)
+            : job.src.encoding === 'sigwx'
+              ? colorizeCategoryTile(f, SIGWX_CLASSES, z, x, y)
             : colorizeTile(f, displayScale(getGlobeVariable(job.varId), job.src.interval), z, x, y)
       bmp = await createImageBitmap(new ImageData(rgba as Uint8ClampedArray<ArrayBuffer>, GLOBE_TILE_SIZE, GLOBE_TILE_SIZE))
     }

@@ -136,7 +136,27 @@ VARIABLES = {
     # nächsten Gitterpunkt ab statt zu interpolieren — zwischen Schnee (7) und Regen (1)
     # läge sonst „gefrierend" (4).
     'ptype': {'lo': 0.0, 'step': 1.0, 'unit': '', 'encoding': 'category'},
+    # Signifikantes Wetter je ORTSTAG (Europe/Vienna, seit 2026-12-05, nur C-LAEF): je
+    # Gefahr die höchste Warnstufe des Tages (0–4), 3 Bit je Gefahr in RGB (`encode_sigwx`,
+    # Reihenfolge `SIGWX_HAZARDS`). Jeder Schritt des Tages bekommt DASSELBE Bild — der
+    # Zeitschieber wählt so den Tag, ohne eigene Zeitlogik im Browser.
+    'sigwx': {'lo': 0.0, 'step': 1.0, 'unit': '', 'encoding': 'sigwx'},
 }
+
+# Gefahren in Bit-Reihenfolge (3 Bit je Gefahr, Gefahr i in Bit 3i…3i+2) — dieselbe
+# Liste steht als `SIGWX_HAZARDS` in src/config/globe.ts. Schwellen fest, NICHT
+# höhenabhängig (auf Wunsch: Orkanböen am Gipfel sind für Bergsteiger gefährlich,
+# der Hauptkamm soll bei Sturm rot sein). Je Gefahr die Untergrenzen der Stufen
+# gelb/orange/rot/violett; None = Stufe gibt es nicht.
+SIGWX_HAZARDS = ('gust', 'rain1h', 'rainday', 'snowday', 'freezing', 'hail', 'thunder', 'temp')
+SIGWX_THRESH = {
+    'gust': (75.0, 100.0, 118.0, 140.0),      # km/h, höchste Böe des Tages
+    'rain1h': (10.0, 20.0, 35.0, 50.0),       # mm in einer Stunde
+    'rainday': (40.0, 70.0, 100.0, 150.0),    # mm Tagessumme (im Lauf)
+    'snowday': (15.0, 30.0, 50.0, 80.0),      # cm Neuschnee (1 mm ≈ 1 cm), Tagessumme
+    'thunder': (500.0, 1000.0, 2000.0, None), # J/kg CAPE in einer Stunde mit ≥ 0,5 mm
+}
+SIGWX_TZ = 'Europe/Vienna'
 
 # GeoSphere-Code von `pt` („severe precipitation type", `flag_value` im NetCDF,
 # gemessen 2026-12-05) → Klasse der Anzeige (`PTYPE_CLASSES` in src/config/globe.ts).
@@ -181,6 +201,7 @@ NEEDS = {
     'thetae850': ('t850', 'rh850'),
     'precipphase': ('tp', 'sf', 'snowlmt'),
     'ptype': ('ptype',),
+    'sigwx': ('t2m', 'tp', 'sf', 'cape', 'ptype'),
 }
 for _p in LEVELS:
     NEEDS.setdefault(f't{_p}', (f't{_p}',))
@@ -188,7 +209,7 @@ for _p in LEVELS:
 # Größen, die nicht jedes Modell hat — ihr Fehlen ist kein Fehler
 OPTIONAL = {
     'gust', 'precip', 'precipsum', 'clouds', 'swh', 'pp1d', 'sst', 'hzerocl', 'newsnow',
-    'thetae', 'thetae850', 'precipphase', 'ptype',
+    'thetae', 'thetae850', 'precipphase', 'ptype', 'sigwx',
     # Druckflächen: nicht jedes Modell führt jede (850-hPa-Temperatur und 300-hPa-Wind
     # haben alle und bleiben Pflicht)
     *(v for p in LEVELS for v in (f't{p}', f'wind{p}', f'uv{p}') if v not in ('t850', 'wind300', 'uv300')),
@@ -630,6 +651,113 @@ def sample_points(values, grid: dict, stations: list[dict]) -> list:
     return out
 
 
+def _level(values, thr):
+    """Warnstufe 0–4 je Punkt aus den Untergrenzen `thr` (None = Stufe fehlt)."""
+    import numpy as np
+
+    lv = np.zeros(values.shape, np.uint32)
+    v = np.nan_to_num(values, nan=-1e9)
+    for k, t in enumerate(thr, start=1):
+        if t is not None:
+            lv[v >= t] = k
+    return lv
+
+
+def sigwx_step(st: dict, f: dict, step: int, run: datetime):
+    """Einen Schritt in die Tageswerte einrechnen; gibt fertige Tage als [(Schritte, Bits)] zurück.
+
+    Ein Tag ist fertig, sobald ein Schritt des NÄCHSTEN Ortstags kommt; den letzten
+    schließt `sigwx_flush`. Stundenmengen aus den Summen seit Laufbeginn (`tp`/`sf`),
+    der Unterschied zum vorigen Schritt — `prev` gehört zur Größe, nicht zum Tag.
+    """
+    import numpy as np
+    from datetime import timedelta
+    from zoneinfo import ZoneInfo
+
+    sw = st.setdefault('sigwx', {'day': None, 'acc': None, 'steps': [], 'prev': None})
+    # Stundenwerte (Niederschlag, Böe, Niederschlagsart) gelten für die Stunde VOR dem
+    # Termin: der Schritt 00 Uhr gehört noch zum Vortag (23–24 Uhr). Nur +0 hat kein
+    # Intervall und zählt zu seinem eigenen Termin. Dieselbe Regel: `sigwxDay` (globe.ts).
+    day = (run + timedelta(hours=step - (1 if step else 0))).astimezone(ZoneInfo(SIGWX_TZ)).date()
+    done = []
+    if sw['day'] is not None and day != sw['day']:
+        done.append(sigwx_flush(st))
+    if sw['acc'] is None:
+        shape = f['t2m'].shape
+        z = lambda: np.zeros(shape, np.float32)
+        sw['acc'] = {
+            'gust': z(), 'rain1h': z(), 'rainday': z(), 'snowday': z(), 'frz': z(),
+            'hail': np.zeros(shape, np.uint32), 'thunder': z(),
+            'tmax': np.full(shape, -1e9, np.float32), 'tmin': np.full(shape, 1e9, np.float32),
+        }
+    sw['day'] = day
+    sw['steps'].append(step)
+    a = sw['acc']
+    tp = np.nan_to_num(f['tp'])
+    sf = np.nan_to_num(f['sf'])
+    prev = sw['prev']
+    if prev is not None:
+        dt = max(1, step - prev[0])
+        rain = np.maximum(0.0, tp - prev[1])
+        a['rain1h'] = np.maximum(a['rain1h'], rain / dt)
+        a['rainday'] += rain
+        a['snowday'] += np.maximum(0.0, sf - prev[2])
+        wet = rain / dt >= 0.5
+        a['thunder'] = np.maximum(a['thunder'], np.where(wet, np.nan_to_num(f['cape']), 0.0))
+    sw['prev'] = (step, tp, sf)
+    if f.get('gust_hours', 0) > 0 and 'gust' in f:
+        a['gust'] = np.maximum(a['gust'], np.nan_to_num(f['gust']) * 3.6)
+    pt = f.get('ptype')
+    if pt is not None:
+        pt = np.nan_to_num(pt).astype(np.int32)
+        a['frz'] += np.isin(pt, (3, 12))                        # gefrierender Regen/Niesel
+        a['hail'] = np.maximum(a['hail'], np.where(pt == 10, 3, np.where(np.isin(pt, (8, 9)), 1, 0)).astype(np.uint32))
+    t = f['t2m'] - 273.15
+    a['tmax'] = np.maximum(a['tmax'], np.nan_to_num(t, nan=-1e9))
+    a['tmin'] = np.minimum(a['tmin'], np.nan_to_num(t, nan=1e9))
+    return done
+
+
+def sigwx_flush(st: dict):
+    """Den laufenden Tag abschließen: (Schritte, Bits NJ×NI uint32)."""
+    import numpy as np
+
+    sw = st['sigwx']
+    a = sw['acc']
+    lv = {
+        'gust': _level(a['gust'], SIGWX_THRESH['gust']),
+        'rain1h': _level(a['rain1h'], SIGWX_THRESH['rain1h']),
+        'rainday': _level(a['rainday'], SIGWX_THRESH['rainday']),
+        'snowday': _level(a['snowday'], SIGWX_THRESH['snowday']),
+        # Glatteis: 1 Stunde orange, ab 3 Stunden rot
+        'freezing': np.where(a['frz'] >= 3, 3, np.where(a['frz'] >= 1, 2, 0)).astype(np.uint32),
+        'hail': a['hail'],
+        'thunder': _level(a['thunder'], SIGWX_THRESH['thunder']),
+        # Temperatur: Hitze 1/2 (≥ 30/35 °C), Kälte mit Bit 2 gesetzt: 5/6 (≤ −15/−20 °C)
+        'temp': np.where(a['tmax'] >= 35, 2, np.where(a['tmax'] >= 30, 1,
+                np.where(a['tmin'] <= -20, 6, np.where(a['tmin'] <= -15, 5, 0)))).astype(np.uint32),
+    }
+    bits = np.zeros(a['gust'].shape, np.uint32)
+    for i, h in enumerate(SIGWX_HAZARDS):
+        bits |= (lv[h] & 7) << (3 * i)
+    out = (list(sw['steps']), bits)
+    sw['acc'] = None
+    sw['steps'] = []
+    sw['day'] = None
+    return out
+
+
+def encode_sigwx(bits) -> bytes:
+    """24 Bit Gefahrenstufen → RGB-WebP (R = Bit 16–23, G = 8–15, B = 0–7)."""
+    import numpy as np
+    from PIL import Image
+
+    rgb = np.stack([(bits >> 16) & 255, (bits >> 8) & 255, bits & 255], axis=-1).astype(np.uint8)
+    buf = io.BytesIO()
+    Image.fromarray(rgb, 'RGB').save(buf, 'WEBP', lossless=True, method=4)
+    return buf.getvalue()
+
+
 def ingest(
     model: str,
     label: str,
@@ -697,6 +825,7 @@ def ingest(
             encode_rgb3(values) if enc == 'rgb3'
             else encode_uv8(values, spec['step']) if enc == 'uv8'
             else encode_phase(values, spec['lo'], spec['step']) if enc == 'phase'
+            else encode_sigwx(values) if enc == 'sigwx'
             # 'category' kodiert wie üblich (Klasse als Wert), nur die Anzeige ist anders
             else encode(values, spec['lo'], spec['step'])
         )
@@ -751,6 +880,13 @@ def ingest(
                         if var not in opt and m == next(iter(todo)):
                             print(f'  ! {var} fehlt bei +{step} h', file=sys.stderr)
                         continue
+                    if var == 'sigwx':
+                        # Tageskarte: erst schreiben, wenn der Ortstag abgeschlossen ist
+                        for day_steps, bits in sigwx_step(st, f, step, run):
+                            for ds in day_steps:
+                                st['have'][var].append(ds)
+                                writes.append(epool.submit(write, m, var, ds, bits))
+                        continue
                     values = (
                         phase_step(st, f, step) if var == 'precipphase'
                         else derive(var, f, st['prev_tp'], step, prev_step)
@@ -767,6 +903,13 @@ def ingest(
             prev_step = step
             if (i + 1) % 10 == 0:
                 print(f'  {i + 1}/{len(steps)} Schritte, {time.time() - t0:.0f} s', flush=True)
+        # den letzten (angebrochenen) Ortstag der Tageskarte abschließen
+        for m, st in state.items():
+            if st.get('sigwx', {}).get('steps'):
+                day_steps, bits = sigwx_flush(st)
+                for ds in day_steps:
+                    st['have']['sigwx'].append(ds)
+                    writes.append(epool.submit(write, m, 'sigwx', ds, bits))
         for w in writes:
             w.result()
 
