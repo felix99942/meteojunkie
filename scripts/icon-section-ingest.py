@@ -5,7 +5,8 @@ Warum Modellflächen und nicht die Druckflächen wie bei den Karten: sie folgen 
 Gelände. Nur so ist der Föhnstrom IN den Tälern im Bild, Druckflächen liegen dort
 unter dem Boden und sind extrapoliert. Dazu ist `w` eine echte Modellgröße.
 
-Beim DWD je Größe × Fläche × Schritt eine eigene Datei (~1 MB bz2, ganzes Gebiet):
+Beim DWD je Größe × Fläche × Schritt eine eigene Datei (~1 MB, ganzes Gebiet; seit
+04.12.2026 nur noch auf dem nativen Gitter, `icon_grid.py` rechnet aufs alte Raster um):
 t, u, v, p auf den Vollflächen 1–65, w und hhl auf den Halbflächen 1–66, von oben
 nach unten gezählt, hhl (Höhe über NN) zeitlich konstant. Geholt werden nur die Flächen
 unterhalb von ZMAX_M, aus dem Feld wird nur die Linie der Achse behalten — das
@@ -20,7 +21,6 @@ Aufruf (aus dem Repo-Wurzelverzeichnis):
 from __future__ import annotations
 
 import argparse
-import bz2
 import gzip
 import json
 import math
@@ -31,11 +31,10 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from nwp_common import Missing, OUT_ROOT, decode_grib, http_get, run_id, url_exists
+from icon_grid import LEVEL_MODEL, Regridder, field_url
+from nwp_common import Missing, OUT_ROOT, http_get, run_id, url_exists
 
 MODEL = 'icon-d2-section'
-BASE = 'https://opendata.dwd.de/weather/nwp/icon-d2/grib'
-PREFIX = 'icon-d2_germany_regular-lat-lon'
 CYCLE_H = 3
 # Stündlich, solange man Föhnphasen im Detail liest, danach 3-stündlich: das halbiert
 # die Abrufe gegenüber durchgehend stündlich
@@ -165,16 +164,16 @@ class Line:
 
 
 def level_url(run: datetime, step: int, level: int, var: str) -> str:
-    return f'{BASE}/{run:%H}/{var}/{PREFIX}_model-level_{run_id(run)}_{step:03d}_{level}_{var}.grib2.bz2'
+    return field_url('icon-d2', run, step, var, level, LEVEL_MODEL)
 
 
 def hhl_url(run: datetime, level: int) -> str:
-    return f'{BASE}/{run:%H}/hhl/{PREFIX}_time-invariant_{run_id(run)}_000_{level}_hhl.grib2.bz2'
+    return field_url('icon-d2', run, 0, 'hhl', level, LEVEL_MODEL)
 
 
 def fetch(url: str) -> bytes:
-    # bz2 gibt beim Entpacken das GIL frei, eccodes bleibt im Hauptthread
-    return bz2.decompress(http_get(url, deadline=30))
+    # Nur der Abruf läuft im Pool, eccodes und das Umrechnen bleiben im Hauptthread
+    return http_get(url, deadline=30)
 
 
 def run_complete(run: datetime) -> bool:
@@ -266,6 +265,7 @@ def main() -> None:
         np.concatenate([np.array(p['lon']) for p in paths.values()]),
     )
 
+    regrid = Regridder('icon-d2', run)
     with ThreadPoolExecutor(max_workers=16) as pool:
         # Halbflächen-Höhen: daraus folgt, welche Flächen unter ZMAX_M liegen
         futs = {k: pool.submit(fetch, hhl_url(run, k)) for k in range(1, NUM_LEVELS + 2)}
@@ -274,7 +274,7 @@ def main() -> None:
         slices_vol = None
         vol_grid = None
         for k, fut in futs.items():
-            vals, grid, _ = decode_grib(fut.result())
+            vals, grid, _ = regrid.decode(fut.result())
             hhl[k] = line.sample(vals, grid)
             if slices_vol is None:
                 slices_vol = crop_slices(grid)
@@ -304,7 +304,7 @@ def main() -> None:
             needed = {('u', k) for k in vol_levels} | {('v', k) for k in vol_levels}
             needed |= {('w', h) for k in vol_levels for h in (k, k + 1)}
             for key, fut in jobs.items():
-                vals, grid, _ = decode_grib(fut.result())
+                vals, grid, _ = regrid.decode(fut.result())
                 res[key] = line.sample(vals, grid)
                 if key in needed:
                     res['crop', *key] = vals[slices_vol].astype(np.float32)

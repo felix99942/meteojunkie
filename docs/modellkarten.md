@@ -54,6 +54,22 @@
   D2 17 s / 54 MB, EU 38 s / 136 MB je Lauf. Vorhaltung beim DWD nur ~24 h.
   Das gültige D2-Gebiet ist KEIN Rechteck (ca. 150.000 Randpunkte fehlen, nach
   Süden schmaler) — die gezackte Kante in der Karte ist der Modellrand.
+  **SEIT 04.12.2026 GIBT ES DAS REGULÄRE PRODUKT NICHT MEHR** (`scripts/icon_grid.py`):
+  zwischen 03.12. ~21 und 04.12. ~05 UTC hat der DWD `weather/nwp/<modell>/grib/`
+  abgeschaltet, dort liegt nur noch `v1/m/<modell>/p/<GRÖSSE>/[lvt1/<100|150>/lv1/<Pa|Fläche>/]r/<ISO-Lauf>/s/PT<HHH>H00M.grib2`
+  — unkomprimiert und NUR auf dem nativen Ikosaedergitter (D2 542.040, EU 768.608
+  Zellen; Mittelpunkte als `CLAT`/`CLON` je Lauf bei Schritt 0). Aufgefallen erst nach
+  vier Tagen: `--latest` fand keinen Lauf, gab leer aus, alle ICON-Schritte wurden
+  ÜBERSPRUNGEN und der Deploy stand trotzdem auf „success" — auf der Seite blieb der
+  Lauf vom 03.12. stehen. Jetzt wird jedes Feld linear im Delaunay-Dreieck der
+  Zellmittelpunkte auf GENAU das alte reguläre Raster interpoliert (ausserhalb
+  2,5 bzw. 7,5 km vom nächsten Mittelpunkt leer) — meta.json, Bilder und Frontend
+  unverändert, gilt auch für den Föhn-Querschnitt. Nächster Nachbar zeigte im
+  D2-Raster (feiner als nativ) Waben. Kosten (gemessen 07.12., lokal): Aufbau 5 s je
+  Lauf, 25 ms je Feld, voller D2-Lauf 4 min / 224 MB, 1,5 GB RSS; neu `scipy` in
+  `requirements-nwp.txt`. Geprüft: Randanteil leer 17 % (vorher ~150.000 Punkte),
+  T2m an fünf Orten auf 0,1–1,2 K bei Open-Meteo `icon_d2` (Sonnblick −3,7 K —
+  Open-Meteo korrigiert auf Stationshöhe), θ im Querschnitt 270–317 K.
   **Der Niederschlag trägt sein Intervall im NAMEN** (seit 2026-11-03, auf
   Wunsch, `variableLabel`/`precipReadout` in `config/globe.ts`): Auswahl in
   Globusansicht und Panels „Niederschlag 3 h" bzw. „1 h" für den gezeigten

@@ -2,11 +2,14 @@
 """DWD ICON-D2 / ICON-EU (Open Data) → Wertebilder für die Modellkarten.
 
 Gleiche Pipeline wie ECMWF (`nwp_common.py`), andere Quelle: opendata.dwd.de
-liefert EINE GRIB2-Datei je Größe × Schritt (× Level), bz2-gepackt, ohne
-CORS — deshalb Ingest im Deploy. Lizenz GeoNutzV (kommerziell mit
-Quellenangabe erlaubt).
+liefert EINE GRIB2-Datei je Größe × Schritt (× Level), ohne CORS — deshalb
+Ingest im Deploy. Lizenz GeoNutzV (kommerziell mit Quellenangabe erlaubt).
 
-Gemessen 2026-10-05:
+**Seit 04.12.2026 nur noch auf dem nativen Ikosaedergitter und unter neuen Pfaden**
+(`icon_grid.py`): jedes Feld wird auf das unten beschriebene reguläre Raster
+interpoliert, das der DWD bis dahin selbst geliefert hat — Ausgabe unverändert.
+
+Gemessen 2026-10-05 (am alten regulären Produkt; Raster, Takte und Größen gelten weiter):
   * ICON-D2: regelmäßiges Gitter 0,02° (~2,2 km), 1215×746, 43,18–58,08° N /
     3,94° W–20,34° O — ganz Österreich und die Alpen. Rund 150.000 Randpunkte
     liegen außerhalb des Modellgebiets (fehlend). Läufe alle 3 h, 0–48 h
@@ -34,32 +37,22 @@ Aufruf (aus dem Repo-Wurzelverzeichnis):
 from __future__ import annotations
 
 import argparse
-import bz2
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
-from nwp_common import Missing, decode_grib, http_get, ingest, run_id, url_exists
-
-BASE = 'https://opendata.dwd.de/weather/nwp'
+from icon_grid import Regridder, field_url as dwd_url
+from nwp_common import Missing, http_get, ingest, run_id, url_exists
 
 MODELS = {
     'icon-d2': {
         'label': 'ICON-D2',
         'cycle_h': 3,
         'steps': list(range(0, 49)),
-        # Dateiname: …_single-level_<run>_<SSS>_2d_<var> bzw. …_pressure-level_<run>_<SSS>_<lev>_<var>
-        'prefix': 'icon-d2_germany_regular-lat-lon',
-        'single': lambda run, s, v: f'single-level_{run}_{s:03d}_2d_{v}',
-        'level': lambda run, s, lev, v: f'pressure-level_{run}_{s:03d}_{lev}_{v}',
     },
     'icon-eu': {
         'label': 'ICON-EU',
         'cycle_h': 6,
         'steps': list(range(0, 79)) + list(range(81, 121, 3)),
-        # Variablenname im Dateinamen GROSS
-        'prefix': 'icon-eu_europe_regular-lat-lon',
-        'single': lambda run, s, v: f'single-level_{run}_{s:03d}_{v.upper()}',
-        'level': lambda run, s, lev, v: f'pressure-level_{run}_{s:03d}_{lev}_{v.upper()}',
     },
 }
 
@@ -126,10 +119,8 @@ G = 9.80665  # Geopotential (m²/s²) → geopotentielle Höhe (m)
 
 
 def field_url(model: str, run: datetime, step: int, var: str, lev: str | None) -> str:
-    m = MODELS[model]
-    rid = run_id(run)
-    name = m['level'](rid, step, lev, var) if lev else m['single'](rid, step, var)
-    return f"{BASE}/{model}/grib/{run:%H}/{var}/{m['prefix']}_{name}.grib2.bz2"
+    # Druckflächen hier in hPa, beim DWD seit dem Umbau in Pa (siehe icon_grid.py)
+    return dwd_url(model, run, step, var, int(lev) * 100 if lev else None)
 
 
 def run_complete(model: str, run: datetime) -> bool:
@@ -149,7 +140,7 @@ def latest_run(model: str, now: datetime) -> datetime:
     raise SystemExit(f'kein vollständiger {MODELS[model]["label"]}-Lauf in den letzten 24 h gefunden')
 
 
-def fetch_step(model: str, run: datetime, step: int, pool: ThreadPoolExecutor) -> dict:
+def fetch_step(model: str, run: datetime, step: int, pool: ThreadPoolExecutor, regrid: Regridder) -> dict:
     import numpy as np
 
     futures = {
@@ -159,7 +150,7 @@ def fetch_step(model: str, run: datetime, step: int, pool: ThreadPoolExecutor) -
     out: dict = {}
     for name, fut in futures.items():
         try:
-            vals, grid, hours = decode_grib(bz2.decompress(fut.result()))
+            vals, grid, hours = regrid.decode(fut.result())
         except Missing:
             continue
         out['_grid'] = grid
@@ -195,8 +186,9 @@ def main() -> None:
         print(run_id(run))
         return
     steps = m['steps'][: args.steps] if args.steps else m['steps']
+    regrid = Regridder(args.model, run)
     # DWD verträgt die Last (gemessen), deshalb ein weiteres Fenster als bei ECMWF
-    ingest(args.model, m['label'], run, steps, lambda s, pool: fetch_step(args.model, run, s, pool),
+    ingest(args.model, m['label'], run, steps, lambda s, pool: fetch_step(args.model, run, s, pool, regrid),
            step_window=4, field_workers=16)
 
 
