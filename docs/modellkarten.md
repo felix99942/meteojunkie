@@ -1100,3 +1100,19 @@ mehr mit der Vorlage überein.
   (Kern 0,5 → 1,1 px, Casing 1,2 → 2,2 px, Deckkraft 0,6). Die übrigen Karten
   behalten `BASE_STYLE`. Bundesländer mit fester Breite, damit die
   Strichelung 3/2 px bleibt (`line-dasharray` skaliert mit der Breite).
+
+### R2-Schreibvorgänge: Aufschlüsselung und Entscheidung (2026-12-08)
+
+Gemessen ~61.000 Klasse-A-Vorgänge am Tag (≈ 1,9 Mio./Monat bei 1 Mio. frei,
+Mehrkosten ~4 $/Monat). Aufgeschlüsselt über eine Bucket-Auflistung
+(Cloudflare-REST `…/r2/buckets/meteojunkie-daten/objects`, wrangler-OAuth-Token,
+77 Seiten = 77 Klasse-A) und die Läufe je Tag: fast alles sind die
+Modellkarten, eine Datei je Größe und Schritt — ICON-D2 2.250 × 8/Tag,
+Varda 4.476 × 4, ICON-EU 4.089 × 4, ECMWF 0,1° 2 × 2.251 × 2 (+ Europa
+06/18), ECMWF 0,25° 3.907 × 2, AROME 850 × 8; Radar/Satellit/Blitze/TAWES
+zusammen ~5.000. Rechnerisch ~81.000, real weniger, weil GitHub nicht jeden
+Cron startet. Hebel, falls es je nötig wird: Windgeschwindigkeit aus `uv{p}`
+im Browser statt eigener `wind{p}`-Dateien (−~20 %, 8-bit-Genauigkeit vorher
+prüfen), seltenere Läufe (ICON-D2/AROME 6 h, ICON-EU 00/12, Varda 2×), oder
+mehrere Schritte je Datei bündeln (−75…−90 %, Umbau Ingest + Kartenlader).
+**Entscheidung des Users: vorerst so lassen** — die Mehrkosten sind gering.
