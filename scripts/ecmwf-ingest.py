@@ -207,9 +207,18 @@ def step_files(run: datetime, step: int, stream: str = 'oper') -> list[str]:
 
 def run_complete(run: datetime) -> bool:
     """Vollständig = der LETZTE Schritt ist da (die Dateien erscheinen der Reihe nach).
-    Geprüft bei ECMWF selbst — dieselbe Regel wie der Deploy-Auslöser im Worker;
-    hinkt der Spiegel ein paar Sekunden nach, übernimmt `fetch` die Lücke."""
-    return all(url_exists(f'{MIRRORS[-1]}/{f}.index') for f in step_files(run, R.steps[-1]))
+    Gefragt wird zuerst ECMWF selbst (dieselbe Regel wie der Deploy-Auslöser im Worker,
+    der Spiegel hinkt 2–5 min nach), und wenn ECMWF unter Last nicht antwortet, der
+    Spiegel — hat ER den Lauf, ist er bei ECMWF erst recht vollständig."""
+    last = step_files(run, R.steps[-1])
+    for base in reversed(MIRRORS):
+        try:
+            if all(url_exists(f'{base}/{f}.index') for f in last):
+                return True
+        except Exception as e:
+            print(f'    {base.split("/")[2]} antwortet nicht ({type(e).__name__}), frage die nächste Quelle',
+                  file=sys.stderr, flush=True)
+    return False
 
 
 def latest_run(now: datetime) -> datetime:

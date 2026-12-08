@@ -265,13 +265,30 @@ def http_get(url: str, rng: tuple[int, int] | None = None, tries: int = 10, dead
     raise RuntimeError('unreachable')
 
 
-def url_exists(url: str) -> bool:
-    try:
-        req = urllib.request.Request(url, method='HEAD', headers={'User-Agent': 'meteo-workbench ingest'})
-        with urllib.request.urlopen(req, timeout=20):
-            return True
-    except urllib.error.HTTPError:
-        return False
+def url_exists(url: str, tries: int = 4) -> bool:
+    """Gibt es die Datei? NUR 404/403 heißt nein. Überlast (429, 5xx), Zeitüberschreitung
+    und Verbindungsfehler werden wiederholt und am Ende als Fehler geworfen — vorher hieß
+    jeder HTTP-Fehler „gibt es nicht": am 08.12.2026 um 19:49 UTC, eine Viertelstunde
+    nach der Freigabe des 12-UTC-Laufs, fand `--latest` im Deploy so KEINEN vollständigen
+    Lauf, und der Abruf wurde gar nicht erst versucht."""
+    req = urllib.request.Request(url, method='HEAD', headers={'User-Agent': 'meteo-workbench ingest'})
+    for attempt in range(tries):
+        try:
+            with urllib.request.urlopen(req, timeout=20):
+                return True
+        except urllib.error.HTTPError as e:
+            if e.code in (403, 404):
+                return False
+            err: Exception = e
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException) as e:
+            err = e
+        if attempt == tries - 1:
+            raise err
+        pause = 2 ** (attempt + 1)
+        print(f'    Prüfung {url.rsplit("/", 1)[-1]}: {type(err).__name__} {err}, neu in {pause} s'[:200],
+              file=sys.stderr, flush=True)
+        time.sleep(pause)
+    raise RuntimeError('unreachable')
 
 
 def decode_grib(raw: bytes):
