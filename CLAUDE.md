@@ -66,7 +66,10 @@ npm run preview   # gebautes dist/ servieren
   R2-Bucket `meteojunkie-daten` — unter DENSELBEN Pfaden, das Frontend kennt
   keinen zweiten Host. Hochgeladen wird per `scripts/upload-data.sh` (rclone
   `--checksum`: nur Geändertes, R2-Schreibvorgänge sind das knappe
-  Freikontingent mit 1 Mio./Monat; `meta.json` erst nach den Bildern, auf die
+  Freikontingent mit 1 Mio./Monat — **gemessen über die GraphQL-Analytics
+  (2026-12-08) schon ÜBERSCHRITTEN**: ~61.000 Klasse-A am Tag (fast nur
+  PutObject), hochgerechnet ~1,9 Mio. im Dezember, 9.–30.11. allein 1,35 Mio.;
+  Abfrage `r2OperationsAdaptiveGroups` mit dem wrangler-OAuth-Token; `meta.json` erst nach den Bildern, auf die
   sie verweist; synchronisiert wird nur, was im Lauf GÜLTIG erzeugt wurde —
   sonst räumte ein halbfertiger Ingest den letzten Stand weg). Laufdateien
   der Modellkarten sind `immutable`, `meta.json` 60 s, Rest 5 min.

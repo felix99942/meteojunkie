@@ -12,10 +12,11 @@ Gemessen 2026-10-05:
   * je Lauf und Schritt eine GRIB-Datei (~146 MB) plus `.index` (JSON-Zeilen
     mit `_offset`/`_length`) — geholt wird je Feld nur sein Byte-Bereich
     (0,5–0,9 MB). Ein Abruf ~0,4 s.
-  * 00/12 UTC: 85 Schritte (3 h bis +144, 6 h bis +360). 06/18 UTC reichen
-    nur bis +90 h und werden hier NICHT genommen — ein Globus, dessen
-    Zeitachse je nach Tageszeit zwischen 4 und 15 Tagen springt, wäre
-    verwirrender als ein sechs Stunden älterer Lauf.
+  * 00/12 UTC: 85 Schritte (3 h bis +144, 6 h bis +360). 06/18 UTC reichten
+    damals nur bis +90 h (seit spätestens 12/2026 bis +144 h) und werden für
+    den Globus NICHT genommen — eine Zeitachse, die je nach Tageszeit zwischen
+    6 und 15 Tagen springt, wäre verwirrender als ein sechs Stunden älterer
+    Lauf. Der 0,1°-Ausschnitt nimmt sie (s. `RES`).
   * Verzug ~7,5 h nach Init.
   * Raster 1440×721, Zeile 0 = 90° N, Spalte 0 = 180° W (gemeldet als 180),
     nach Osten.
@@ -97,9 +98,19 @@ class Res:
     """Auflösungsvariante: Verzeichnis, Dateinamen, Schritte, Ausschnitt."""
 
     def __init__(self, tag: str, model: str, label: str, steps: list[int],
-                 split: bool, crops: dict[str, tuple[float, float, float, float]] | None, deadline: float):
+                 split: bool, crops: dict[str, tuple[float, float, float, float]] | None, deadline: float,
+                 cycle_h: int = 12, main_only: tuple[str, ...] = ()):
         self.tag, self.model, self.label, self.steps = tag, model, label, steps
         self.split, self.crops, self.deadline = split, crops, deadline
+        #: Abstand der genommenen Läufe (12: 00/12 UTC, 6: auch 06/18 UTC)
+        self.cycle_h = cycle_h
+        #: Ausschnitte, die NUR aus 00/12-UTC-Läufen entstehen
+        self.main_only = main_only
+
+    def crops_for(self, run: datetime) -> dict[str, tuple[float, float, float, float]] | None:
+        if not self.crops or run.hour % 12 == 0:
+            return self.crops
+        return {m: box for m, box in self.crops.items() if m not in self.main_only}
 
 
 RES = {
@@ -110,11 +121,21 @@ RES = {
     # beide Europa-Modelle denselben Ausschnitt zeigen; Südostasien = Fläche
     # der Himawari-Bilder (84–125° O / 5° S–28° N, `HIMAWARI_AREA`) für die
     # Thailand-Ansicht. Der zweite kostet keinen Download, nur ~25 MB je Lauf.
+    #
+    # AUCH 06/18 UTC (seit 2026-12-08, auf Wunsch): die reichen inzwischen wie
+    # 00/12 bis +144 h in 3-h-Schritten (gemessen am 06-UTC-Lauf vom 07.12.:
+    # 49 Schritte, Freigabe 0,25° 12:27, 0,1° 14:27 UTC; dieselben Pfade und
+    # Ströme `oper`/`wave`) — für den 0,1°-Ausschnitt, der ohnehin bei +144 h
+    # endet, also gleichwertig. Der 9-km-Lauf ist damit höchstens ~12 h alt
+    # statt ~18. Südostasien NUR aus 00/12 UTC (`main_only`): ~2.250
+    # R2-Schreibvorgänge je Lauf, und R2 liegt über dem Freikontingent. Der
+    # Globus (0,25°, bis +360 h) bleibt bei 00/12 — mit 06/18 spränge seine
+    # Zeitachse mehrmals am Tag zwischen sechs und fünfzehn Tagen.
     '0p1': Res('0p1', 'ecmwf-hres', 'ECMWF IFS 0,1°', list(range(0, 145, 3)),
                split=True, deadline=25, crops={
                    'ecmwf-hres': (-23.5, 29.5, 62.5, 70.5),
                    'ecmwf-hres-asia': (84.0, -5.0, 125.0, 28.0),
-               }),
+               }, cycle_h=6, main_only=('ecmwf-hres-asia',)),
 }
 R = RES['0p25']  # in main() gesetzt
 
@@ -193,9 +214,9 @@ def run_complete(run: datetime) -> bool:
 
 def latest_run(now: datetime) -> datetime:
     base = now.replace(minute=0, second=0, microsecond=0)
-    base = base.replace(hour=12 if base.hour >= 12 else 0)
-    for i in range(6):  # bis drei Tage zurück
-        run = base - timedelta(hours=12 * i)
+    base = base.replace(hour=base.hour - base.hour % R.cycle_h)
+    for i in range(72 // R.cycle_h):  # bis drei Tage zurück
+        run = base - timedelta(hours=R.cycle_h * i)
         if run_complete(run):
             return run
     raise SystemExit('kein vollständiger ECMWF-Lauf in den letzten drei Tagen gefunden')
@@ -265,12 +286,14 @@ def main() -> None:
 
     if args.run:
         run = datetime.strptime(args.run, '%Y%m%d%H').replace(tzinfo=timezone.utc)
+        if run.hour % R.cycle_h:
+            raise SystemExit(f'{R.label}: Lauf {args.run} wird nicht genommen (nur alle {R.cycle_h} h)')
     else:
         run = latest_run(datetime.now(timezone.utc))
     if args.latest:
         print(run_id(run))
         return
-    ingest(R.model, R.label, run, R.steps[: args.steps], lambda s, pool: fetch_step(run, s, pool), crops=R.crops)
+    ingest(R.model, R.label, run, R.steps[: args.steps], lambda s, pool: fetch_step(run, s, pool), crops=R.crops_for(run))
 
 
 if __name__ == '__main__':

@@ -47,6 +47,8 @@ export function runId(t: number): string {
 interface Source {
   /** Verzeichnis unter nwp/ in R2 */
   model: string
+  /** Abstand der genommenen Läufe in h (12: 00/12 UTC, 6: auch 06/18 UTC) — wie `cycle_h` im Ingest */
+  cycleH: number
   /** Die Dateien, deren Index da sein muss, damit der Lauf vollständig ist */
   lastFiles(run: number): string[]
 }
@@ -58,16 +60,22 @@ function base(run: number, res: string, step: number): string {
 
 // Muss zu RES in scripts/ecmwf-ingest.py passen: letzter Schritt 360 h (0,25°) bzw.
 // 144 h (0,1°, Boden und Druckflächen getrennt). ecmwf-hres-asia entsteht im selben
-// Ingest wie ecmwf-hres und braucht keinen eigenen Eintrag.
+// Ingest wie ecmwf-hres und braucht keinen eigenen Eintrag. 0,1° nimmt seit 2026-12-08
+// auch 06/18 UTC (ebenfalls bis +144 h), der Globus bleibt bei 00/12.
 const SOURCES: Source[] = [
-  { model: 'ecmwf-ifs', lastFiles: (r) => [base(r, '0p25', 360) + '.index'] },
-  { model: 'ecmwf-hres', lastFiles: (r) => [base(r, '0p1', 144) + '-sfc.index', base(r, '0p1', 144) + '-pl.index'] },
+  { model: 'ecmwf-ifs', cycleH: 12, lastFiles: (r) => [base(r, '0p25', 360) + '.index'] },
+  {
+    model: 'ecmwf-hres',
+    cycleH: 6,
+    lastFiles: (r) => [base(r, '0p1', 144) + '-sfc.index', base(r, '0p1', 144) + '-pl.index'],
+  },
 ]
 
-/** Die beiden jüngsten 00/12-UTC-Läufe bis `now`, neuester zuerst. */
-export function candidateRuns(now: number): number[] {
-  const latest = Math.floor(now / (12 * HOUR_MS)) * 12 * HOUR_MS
-  return [latest, latest - 12 * HOUR_MS]
+/** Die beiden jüngsten Läufe im Takt `cycleH` bis `now`, neuester zuerst. */
+export function candidateRuns(now: number, cycleH = 12): number[] {
+  const step = cycleH * HOUR_MS
+  const latest = Math.floor(now / step) * step
+  return [latest, latest - step]
 }
 
 export interface TriggerState {
@@ -144,7 +152,7 @@ async function exists(url: string): Promise<boolean> {
 }
 
 async function newestComplete(src: Source, now: number): Promise<number | null> {
-  for (const run of candidateRuns(now)) {
+  for (const run of candidateRuns(now, src.cycleH)) {
     const found = await Promise.all(src.lastFiles(run).map(exists))
     if (found.every(Boolean)) return run
   }

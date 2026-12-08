@@ -970,9 +970,11 @@ const ALL_GLOBE_MODELS: GlobeModel[] = [
     label: 'ECMWF IFS Europa',
     resolution: '9 km',
     provider: 'ECMWF',
-    staleHours: 32,
+    // Seit 2026-12-08 auch 06/18 UTC: Takt 6 + Freigabe 9,5 + Deploy ~0,5 h ≈ 16 h
+    // Normalalter; ab 20 h ist mindestens ein Lauf ausgefallen
+    staleHours: 20,
     maxzoom: 7,
-    title: 'ECMWF IFS 0,1° (natives Modell ~9 km) — Europa, bis +144 h (Läufe 00/12 UTC)',
+    title: 'ECMWF IFS 0,1° (natives Modell ~9 km) — Europa, bis +144 h (Läufe 00/06/12/18 UTC)',
   },
   {
     // Derselbe Abruf wie `ecmwf-hres`, nur ein zweiter Ausschnitt: die

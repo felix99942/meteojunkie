@@ -130,7 +130,15 @@
   ECMWF, lieferte zur Stoßzeit fehlerfrei (Ingest-Test 2 Schritte 15 s gegen
   85 s über AWS). Der AWS-Spiegel drosselt mit 503 SlowDown (7 von 10
   Einzelabrufen), Azure ist nicht öffentlich — beide nicht nehmen. Die
-  Vollständigkeit prüfen Worker und `--latest` weiter bei ECMWF selbst. Und ECMWF geht im Workflow **gleich
+  Vollständigkeit prüfen Worker und `--latest` weiter bei ECMWF selbst.
+  **0,1° auch aus 06/18 UTC** (seit 2026-12-08, auf Wunsch): die Läufe reichen
+  inzwischen ebenfalls bis +144 h in 3-h-Schritten (gemessen 06 UTC vom 07.12.:
+  49 Schritte, Freigabe 0,25° 12:27, 0,1° 14:27 UTC, Ströme `oper`/`wave` wie
+  sonst). `cycle_h = 6` im Ingest, `cycleH: 6` im Worker; Südostasien entsteht
+  nur aus 00/12 (`main_only`), der Upload überspringt das dann leere
+  Verzeichnis und R2 behält den Asien-Stand. `staleHours` 32 → 20. Erwartet
+  live: 00 UTC ~09:46, 06 UTC ~14:40, 12 UTC ~21:46, 18 UTC ~02:40. Der Globus
+  bleibt bei 00/12 (Zeitachse spränge sonst zwischen 6 und 15 Tagen). Und ECMWF geht im Workflow **gleich
   nach seinem Ingest** nach R2 (`… sofort nach R2`), nicht erst am Ende — nur
   bei Nicht-Push-Läufen, weil ein Push das Datenformat ändern kann und die
   passende App erst am Ende hinausgeht. ICON hängt weiter am Cron.

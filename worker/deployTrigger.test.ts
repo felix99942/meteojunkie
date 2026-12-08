@@ -82,3 +82,10 @@ describe('Wiederholung, sobald der Deploy fertig ist', () => {
     expect(deployFinished([{ status: 'completed', created_at: '2026-12-08T07:20:00Z' }], now)).toBe(false)
   })
 })
+
+describe('candidateRuns im 6-h-Takt (0,1° mit 06/18 UTC)', () => {
+  it('nimmt nachmittags den 06-UTC-Lauf, davor den 00-UTC-Lauf', () => {
+    expect(candidateRuns(T('2026-12-08T14:35:00Z'), 6).map(runId)).toEqual(['2026120812', '2026120806'])
+    expect(candidateRuns(T('2026-12-08T03:00:00Z'), 6).map(runId)).toEqual(['2026120800', '2026120718'])
+  })
+})
