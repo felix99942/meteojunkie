@@ -454,18 +454,26 @@ const GH500: ColorScale = {
 }
 
 /**
- * Relative Topografie 500/1000 hPa: 488 … 592 gpdm in 4-gpdm-Bändern auf der
- * TEMPERATURrampe — die Schichtdicke IST ein Maß für die Mitteltemperatur
- * der unteren Troposphäre (4 gpdm ≈ 2 K), kalt = blau, warm = rot. Keine
- * Schneefallgrenze im Text: ohne Niederschlag sagt die Dicke darüber nichts.
+ * Relative Topografie 500/1000 hPa: die Farbtabelle von wetter3.de (auf
+ * Wunsch 2026-12-08, Farben Pixel für Pixel aus deren Legende gelesen):
+ * 4-gpdm-Stufen von 480 bis 600, darunter dunkles Violett, darüber Weinrot —
+ * kalt violett/blau, warm gelb/rot, wie man es von dort gewohnt ist. Die
+ * Schichtdicke IST ein Maß für die Mitteltemperatur der unteren
+ * Troposphäre (4 gpdm ≈ 2 K). Von `MAP_VIVID` ausgenommen (`VIVID_EXEMPT`),
+ * sonst stimmten die Farben nicht mehr.
  */
+const RELTOP_W3 = [
+  '#640064', // < 480
+  '#820082', '#a000a0', '#c800c8', '#fa00fe', '#d200fe', '#aa00fe', '#8200fe', '#5a00fe', // 480 … 508
+  '#0032fe', '#0064fe', '#0096fe', '#00c8fe', '#0ae6f0', '#28e6a0', '#46e678', '#64e650', // 512 … 540
+  '#82f028', '#a0fa00', '#fefe00', '#fee100', '#fec800', '#feaf00', '#fe9600', '#e67d00', // 544 … 572
+  '#e66400', '#dc4b1e', '#c8321e', '#b4191e', '#aa001e', '#b40032', // 576 … 596
+  '#c80064', // ≥ 600
+]
 const RELTOP: ColorScale = {
   kind: 'stepped',
   belowMin: 'clamp',
-  // 2-gpdm-Bänder (≈ 1 K) auf der feinen Temperaturrampe, −24 … +28 °C-Anker:
-  // dieselbe Begründung wie bei `GLOBAL_TEMP` — mit 4-gpdm-Bändern auf
-  // 8-K-Ankern lag eine ganze Wetterlage in zwei, drei Farben
-  stops: bands(488, 2, alternateShade(saturate(lerpRamp(TEMP_FINE_ANCHORS.slice(8, 22), 53), TEMP_VIVID), TEMP_SHADE)),
+  stops: bands(476, 4, RELTOP_W3),
 }
 
 /** θe 2 m (K): 2-K-Bänder auf der Temperaturrampe, jedes zweite abgedunkelt wie bei T2m */
@@ -706,6 +714,7 @@ export const GLOBE_VARIABLES: GlobeVariable[] = [
     scale: RELTOP,
     decimals: 0,
     legendEvery: 4,
+    legendMultiple: 16,
   },
   {
     id: 'msl',
@@ -1184,13 +1193,16 @@ const PHASE_SNOW_COLORS = [
   '#fde6f3', '#f9cde8', '#f3b2dc', '#eb96d0', '#e07bc5', '#d061bb', '#bd4bb2', '#a73aa7',
   '#90309c', '#7a278f', '#661f82', '#531873', '#421263', '#320c52', '#240840',
 ]
+/** Sättigungsfaktor aller Farbskalen der Modellkarten — Begründung bei `vivid()` */
+export const MAP_VIVID = 1.35
+// Die Phasen-Skalen gehen nicht über `displayScale`, deshalb hier gesättigt
 export const PHASE_RAIN_SCALE: ColorScale = {
   kind: 'stepped',
-  stops: PHASE_STEPS.map((value, i) => ({ value, color: PHASE_RAIN_COLORS[i] })),
+  stops: saturate(PHASE_RAIN_COLORS, MAP_VIVID).map((color, i) => ({ value: PHASE_STEPS[i], color })),
 }
 export const PHASE_SNOW_SCALE: ColorScale = {
   kind: 'stepped',
-  stops: PHASE_STEPS.map((value, i) => ({ value, color: PHASE_SNOW_COLORS[i] })),
+  stops: saturate(PHASE_SNOW_COLORS, MAP_VIVID).map((color, i) => ({ value: PHASE_STEPS[i], color })),
 }
 
 /** B-Kanal der Phasen-Summe → Höhe in m (wie `encode_phase`: 20-m-Stufen ab −200 m). */
@@ -1289,9 +1301,37 @@ export function displayCodeStep(varId: GlobeVarId, vm: GlobeVarMeta, step: numbe
  * Intervall ist der Wert eine Rate in mm/h, also die 1-Stunden-Tabelle.
  */
 export function displayScale(v: Pick<GlobeVariable, 'id' | 'scale'>, interval: number | undefined): ColorScale {
-  if (v.id !== 'precip') return v.scale
-  if (interval == null || interval <= 1) return PRECIP_1H
-  return interval <= 3 ? v.scale : PRECIP_6H
+  if (v.id !== 'precip') return vivid(v.scale)
+  if (interval == null || interval <= 1) return vivid(PRECIP_1H)
+  return vivid(interval <= 3 ? v.scale : PRECIP_6H)
+}
+
+/**
+ * KNALLIGER (auf Wunsch, 2026-12-08: „nicht so gedeckte Farben"): jede
+ * Farbskala der Modellkarten wird beim Zeichnen um diesen Faktor gesättigt
+ * (HSL, Farbton und Helligkeit bleiben, die Stufenfolge also auch; Grau
+ * bleibt grau). Zentral hier statt in jeder Skala, weil `colorizeTile`,
+ * Polkappe und Legenden alle über `displayScale` gehen — Kachel und Legende
+ * können so nicht auseinanderlaufen. Die Temperaturrampen tragen dazu schon
+ * `TEMP_VIVID`; die gemeinsamen Skalen aus `colorscales.ts` (Punktkarten,
+ * Klima) bleiben unberührt. Kategorien (Niederschlagsart, Signifikantes
+ * Wetter) sind von Hand gesetzt und nicht betroffen. Faktor: `MAP_VIVID`.
+ */
+const vividCache = new WeakMap<ColorScale, ColorScale>()
+/** Skalen, deren Farben einer Vorlage folgen und deshalb NICHT gesättigt werden */
+const VIVID_EXEMPT = new WeakSet<ColorScale>([RELTOP])
+export function vivid(scale: ColorScale): ColorScale {
+  if (VIVID_EXEMPT.has(scale)) return scale
+  const hit = vividCache.get(scale)
+  if (hit) return hit
+  const out: ColorScale = {
+    ...scale,
+    stops: scale.stops.map((st) =>
+      /^#[0-9a-f]{6}/i.test(st.color) ? { ...st, color: saturate([st.color.slice(0, 7)], MAP_VIVID)[0] + st.color.slice(7) } : st,
+    ),
+  }
+  vividCache.set(scale, out)
+  return out
 }
 
 /** Einheit des Niederschlags in der Legende: `mm/3 h`, ohne Intervall `mm/h`. */

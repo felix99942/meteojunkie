@@ -1044,3 +1044,24 @@ In der Panel-Ansicht reserviert die Zeitangabe nur 16ch (breiteste Form
 „Mo 28.08. 08 UTC" gemessen 135 px von 146) statt der 25ch der Globusansicht
 mit „+174 h" — der Regler bekommt dadurch den ganzen freien Platz der Leiste
 (bei 1600 px 358 statt 275 px): bis ~9 Tage Spanne ist jeder Tag beschriftet.
+
+### Knalligere Farbskalen (2026-12-08, auf Wunsch)
+
+„Nicht so gedeckte Farben": alle Farbskalen der Modellkarten werden beim
+Zeichnen um `MAP_VIVID` = 1,35 gesättigt (`vivid()` in `config/globe.ts`,
+HSL — Farbton, Helligkeit und Stufenfolge bleiben, Grau bleibt grau). Zentral
+in `displayScale`, über das Kacheln (`globeWorker`), Polkappe und Legenden
+gehen; die Phasen-Skalen (Regen/Schnee) sind bei ihrer Definition gesättigt.
+`vivid` ist je Skala zwischengespeichert — der LUT-Cache in `buildLut` keyt
+auf die Identität. Nicht betroffen: die gemeinsamen Skalen in `colorscales.ts`
+für Punktkarten/Klima und die von Hand gesetzten Kategorien (Niederschlagsart,
+Signifikantes Wetter). Die Temperaturrampen tragen zusätzlich `TEMP_VIVID`.
+
+### Relative Topografie nach wetter3 (2026-12-08, auf Wunsch)
+
+`RELTOP` in `config/globe.ts` ist die Farbtabelle von wetter3.de, Farbe für
+Farbe aus deren Legende gelesen (Referenzbild vom User): 4-gpdm-Stufen
+480 … 600, darunter `#640064`, darüber `#c80064`; Legende über
+`legendMultiple: 16`. Vorher 2-gpdm-Bänder auf der Temperaturrampe. Von
+`MAP_VIVID` ausgenommen (`VIVID_EXEMPT`) — gesättigt stimmten die Farben nicht
+mehr mit der Vorlage überein.

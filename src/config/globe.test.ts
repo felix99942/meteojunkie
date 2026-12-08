@@ -26,7 +26,7 @@ import {
   tilePixelLon,
   type GlobeField,
   type GlobeGrid,
-  type GlobeMeta, displayCodeStep, displayScale, precipReadout, precipUnit, variableLabel } from './globe'
+  type GlobeMeta, displayCodeStep, displayScale, precipReadout, precipUnit, variableLabel, vivid } from './globe'
 import { colorizeRgbTile, colorizeTile, GLOBE_TILE_SIZE, globeTileSize } from '../render/globeTiles'
 import { CONTOUR_STYLES, contourTile, smoothField } from '../render/globeContours'
 import { colorForValue, type ColorScale } from './colorscales'
@@ -614,7 +614,17 @@ describe('Niederschlag mit Intervall', () => {
     }
     // Andere Größen bleiben bei ihrer Skala, auch mit Intervall (Böen)
     const gust = getGlobeVariable('gust')
-    expect(displayScale(gust, 1)).toBe(gust.scale)
+    expect(displayScale(gust, 1)).toBe(vivid(gust.scale))
+  })
+
+  it('sättigt die Skalen der Modellkarten (MAP_VIVID), Werte und Stufenzahl bleiben', () => {
+    const gust = getGlobeVariable('gust')
+    const v = vivid(gust.scale)
+    expect(vivid(gust.scale)).toBe(v) // zwischengespeichert: LUT-Cache keyt auf die Identität
+    expect(v.stops.map((s) => s.value)).toEqual(gust.scale.stops.map((s) => s.value))
+    expect(v.stops.map((s) => s.color)).not.toEqual(gust.scale.stops.map((s) => s.color))
+    // Grau bleibt grau (Bewölkung)
+    expect(vivid({ kind: 'stepped', stops: [{ value: 0, color: '#808080' }] }).stops[0].color).toBe('#808080')
   })
 })
 
