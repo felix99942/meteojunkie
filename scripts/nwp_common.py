@@ -775,6 +775,9 @@ def encode_sigwx(bits) -> bytes:
     return buf.getvalue()
 
 
+MAX_PENDING_WRITES = 200  # offene Kodieraufträge, je ~1–4 MB (ein Feld eines Ausschnitts)
+
+
 def ingest(
     model: str,
     label: str,
@@ -859,6 +862,13 @@ def ingest(
         writes = []
         prev_step = None
         for i, step in enumerate(steps):
+            # Rückstau beim Kodieren deckeln: jeder offene Auftrag hält sein Feld im
+            # Speicher. Kam das Netz langsamer als das Kodieren (data.ecmwf.int),
+            # fiel das nie auf; vom Google-Spiegel kommen die Felder schneller, als
+            # vier Kerne des Runners sie kodieren, der Stau wuchs ohne Grenze, und
+            # der Runner brach am 08.12.2026 dreimal nach ~70 Schritten ab.
+            while sum(not w.done() for w in writes) > MAX_PENDING_WRITES:
+                next(w for w in writes if not w.done()).result()
             full = pending[i].result()
             if i + step_window < len(steps):
                 pending.append(spool.submit(fetch_step, steps[i + step_window], fpool))
@@ -919,7 +929,8 @@ def ingest(
                 st['prev_tp'] = f.get('tp')
             prev_step = step
             if (i + 1) % 10 == 0:
-                print(f'  {i + 1}/{len(steps)} Schritte, {time.time() - t0:.0f} s', flush=True)
+                backlog = sum(not w.done() for w in writes)
+                print(f'  {i + 1}/{len(steps)} Schritte, {time.time() - t0:.0f} s, {backlog} beim Kodieren', flush=True)
         # den letzten (angebrochenen) Ortstag der Tageskarte abschließen
         for m, st in state.items():
             if st.get('sigwx', {}).get('steps'):
