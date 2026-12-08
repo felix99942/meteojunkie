@@ -112,8 +112,13 @@
   `run_complete`: +360 h bei 0,25°, +144 h sfc/pl bei 0,1°) gegen `runId` der
   meta.json in R2 und löst bei Rückstand `workflow_dispatch` aus — der startet
   sofort. Gemerkt wird in R2 `trigger/deploy.json` (kein öffentlicher Pfad):
-  derselbe Rückstand erst nach 75 min erneut, höchstens dreimal, ein NEUER
-  (0,1° kommt ~2 h nach 0,25°) sofort. Braucht das Worker-Secret
+  derselbe Rückstand erneut, SOBALD der ausgelöste Deploy fertig ist
+  (`deployFinished`: ein Lauf nach dem Auslösen abgeschlossen, keiner mehr
+  wartend/laufend — Abfrage der Workflow-Läufe mit demselben Token, seit
+  2026-12-08), spätestens nach 75 min, falls GitHub nicht antwortet;
+  höchstens dreimal, ein NEUER (0,1° kommt ~2 h nach 0,25°) sofort. Vorher
+  galten immer die vollen 75 min: am 08.12. scheiterte der Ingest wieder zur
+  Freigabe, der Deploy war 08:15 durch, der zweite Versuch kam erst 08:50. Braucht das Worker-Secret
   `GITHUB_DISPATCH_TOKEN` (fine-grained, nur dieses Repo, „Actions: Read and
   write"), ohne es tut das Modul nichts. Und ECMWF geht im Workflow **gleich
   nach seinem Ingest** nach R2 (`… sofort nach R2`), nicht erst am Ende — nur

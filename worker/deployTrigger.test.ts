@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { candidateRuns, decide, MAX_TRIES, RETRY_MS, runId } from './deployTrigger'
+import { candidateRuns, decide, deployFinished, MAX_TRIES, RETRY_MS, runId } from './deployTrigger'
 
 const T = (s: string) => Date.parse(s)
 
@@ -42,5 +42,43 @@ describe('decide', () => {
   it('löst sofort aus, wenn ein weiterer Rückstand dazukommt (0,1° rund 2 h später)', () => {
     const state = { key: 'ecmwf-ifs=2026113000', tries: 1, last: now }
     expect(decide(['ecmwf-ifs=2026113000', 'ecmwf-hres=2026113000'], state, now + 5 * 60 * 1000).dispatch).toBe(true)
+  })
+})
+
+describe('Wiederholung, sobald der Deploy fertig ist', () => {
+  const now = T('2026-12-08T07:35:00Z')
+  const state = { key: 'ecmwf-ifs=2026120800', tries: 1, last: now }
+  const min = 60 * 1000
+
+  it('wiederholt sofort, wenn der ausgelöste Deploy durch ist (nicht erst nach RETRY_MS)', () => {
+    expect(decide(['ecmwf-ifs=2026120800'], state, now + 40 * min, true)).toEqual({
+      dispatch: true,
+      state: { key: 'ecmwf-ifs=2026120800', tries: 2, last: now + 40 * min },
+    })
+  })
+  it('auch fertig nicht über MAX_TRIES hinaus', () => {
+    expect(decide(['ecmwf-ifs=2026120800'], { ...state, tries: MAX_TRIES }, now + 40 * min, true).dispatch).toBe(false)
+  })
+  it('deployFinished: abgeschlossener Lauf nach dem Auslösen, keiner offen', () => {
+    const runs = [
+      { status: 'completed', created_at: '2026-12-08T07:35:56Z' },
+      { status: 'completed', created_at: '2026-12-08T06:46:05Z' },
+    ]
+    expect(deployFinished(runs, now)).toBe(true)
+  })
+  it('deployFinished: nicht, solange ein Lauf wartet oder läuft', () => {
+    expect(deployFinished([{ status: 'in_progress', created_at: '2026-12-08T07:35:56Z' }], now)).toBe(false)
+    expect(
+      deployFinished(
+        [
+          { status: 'queued', created_at: '2026-12-08T07:36:00Z' },
+          { status: 'completed', created_at: '2026-12-08T07:30:00Z' },
+        ],
+        now,
+      ),
+    ).toBe(false)
+  })
+  it('deployFinished: Läufe von VOR dem Auslösen zählen nicht', () => {
+    expect(deployFinished([{ status: 'completed', created_at: '2026-12-08T07:20:00Z' }], now)).toBe(false)
   })
 })

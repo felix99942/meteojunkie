@@ -13,7 +13,11 @@
 // ausgelöst. Damit ein Lauf, der den Rückstand nicht behebt (Ingest gescheitert),
 // nicht alle 10 Minuten einen neuen Deploy anwirft, merkt sich der Worker in R2,
 // WAS er wann ausgelöst hat (`trigger/deploy.json`, kein öffentlicher Pfad): derselbe
-// Rückstand wird erst nach RETRY_MS wieder ausgelöst und höchstens MAX_TRIES-mal.
+// Rückstand wird höchstens MAX_TRIES-mal ausgelöst, und erneut erst, wenn der
+// Deploy dazu FERTIG ist (Abfrage der Workflow-Läufe bei GitHub, `deployFinished`)
+// — spätestens aber nach RETRY_MS, falls GitHub nicht antwortet. Vorher wartete er
+// immer die vollen 75 min: am 08.12. scheiterte der Abruf des 00-UTC-Laufs (ECMWF
+// lahm), der Deploy war ~08:15 UTC durch, der zweite Versuch kam erst 08:50.
 //
 // Braucht das Worker-Secret GITHUB_DISPATCH_TOKEN (fine-grained Token, nur dieses
 // Repo, Recht „Actions: Read and write"). Fehlt es, tut das Modul nichts.
@@ -75,20 +79,63 @@ export interface TriggerState {
 
 /**
  * Reiner Entscheidungskern: `pending` = was bei ECMWF vollständig ist, aber in R2
- * noch fehlt. Ein NEUER Rückstand löst sofort aus, derselbe erst nach RETRY_MS
- * erneut und höchstens MAX_TRIES-mal.
+ * noch fehlt. Ein NEUER Rückstand löst sofort aus, derselbe erneut, sobald der
+ * ausgelöste Deploy fertig ist (`finished`) oder spätestens nach RETRY_MS, und
+ * höchstens MAX_TRIES-mal.
  */
 export function decide(
   pending: string[],
   state: TriggerState | null,
   now: number,
+  finished = false,
 ): { dispatch: boolean; state: TriggerState | null } {
   if (pending.length === 0) return { dispatch: false, state }
   const key = pending.join(',')
   if (!state || state.key !== key) return { dispatch: true, state: { key, tries: 1, last: now } }
-  if (state.tries < MAX_TRIES && now - state.last >= RETRY_MS)
+  if (state.tries < MAX_TRIES && (finished || now - state.last >= RETRY_MS))
     return { dispatch: true, state: { key, tries: state.tries + 1, last: now } }
   return { dispatch: false, state }
+}
+
+export interface WorkflowRun {
+  status: string
+  created_at: string
+}
+
+/**
+ * Ist der Deploy, der seit `since` ausgelöst wurde, durch? Ja, wenn ein Lauf
+ * des Workflows NACH `since` angelegt wurde und abgeschlossen ist und keiner
+ * mehr wartet oder läuft — ein ausgelöster Lauf kann hinter einem laufenden
+ * in der Warteschlange stehen (`concurrency: deploy`), und solange der läuft,
+ * kann er den Rückstand noch beheben. Läufe von VOR dem Auslösen zählen nicht:
+ * die kannten den neuen Lauf womöglich noch gar nicht.
+ */
+export function deployFinished(runs: WorkflowRun[], since: number): boolean {
+  if (runs.some((r) => r.status !== 'completed')) return false
+  return runs.some((r) => Date.parse(r.created_at) >= since)
+}
+
+/** Die jüngsten Läufe von deploy.yml; null, wenn GitHub nicht antwortet (dann gilt RETRY_MS). */
+async function recentRuns(token: string): Promise<WorkflowRun[] | null> {
+  try {
+    const res = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/runs?per_page=10`, {
+      headers: githubHeaders(token),
+    })
+    if (!res.ok) return null
+    const body = (await res.json()) as { workflow_runs?: WorkflowRun[] }
+    return body.workflow_runs ?? null
+  } catch {
+    return null
+  }
+}
+
+function githubHeaders(token: string): Record<string, string> {
+  return {
+    Authorization: `Bearer ${token}`,
+    Accept: 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28',
+    'User-Agent': 'meteojunkie-worker',
+  }
 }
 
 async function exists(url: string): Promise<boolean> {
@@ -130,22 +177,23 @@ export async function triggerDeploy(bucket: R2BucketLike, env: DispatchEnv, now 
   }
 
   const state = await readJson<TriggerState>(bucket, STATE_KEY)
-  const d = decide(pending, state, now)
+  // GitHub nur fragen, wenn es auf die Antwort ankommt: derselbe Rückstand ist
+  // schon ausgelöst, Versuche übrig, RETRY_MS noch nicht um
+  let finished = false
+  if (pending.length && state && state.key === pending.join(',') && state.tries < MAX_TRIES && now - state.last < RETRY_MS) {
+    const runs = await recentRuns(token)
+    finished = runs != null && deployFinished(runs, state.last)
+  }
+  const d = decide(pending, state, now, finished)
   if (!d.dispatch) return `Deploy-Auslöser: ${pending.length ? `${pending.join(',')} ausstehend, schon ausgelöst` : 'nichts ausstehend'}`
 
   const res = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/dispatches`, {
     method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28',
-      'User-Agent': 'meteojunkie-worker',
-      'Content-Type': 'application/json',
-    },
+    headers: { ...githubHeaders(token), 'Content-Type': 'application/json' },
     body: JSON.stringify({ ref: REF }),
   })
   // Zustand nur bei Erfolg schreiben: ein abgelehnter Aufruf wird beim nächsten Cron wiederholt
   if (res.status !== 204) return `Deploy-Auslöser: GitHub antwortet ${res.status} ${(await res.text()).slice(0, 200)}`
   await bucket.put(STATE_KEY, JSON.stringify(d.state), { httpMetadata: { contentType: 'application/json' } })
-  return `Deploy-Auslöser: ${d.state!.key} ausgelöst (Versuch ${d.state!.tries})`
+  return `Deploy-Auslöser: ${d.state!.key} ausgelöst (Versuch ${d.state!.tries}${finished ? ', voriger Deploy fertig' : ''})`
 }
