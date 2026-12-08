@@ -39,6 +39,7 @@ import {
   type PanelRegionId,
 } from '../config/globePanels'
 import { runLabel, validLabel } from '../config/globeFormat'
+import { TimeSlider } from './TimeSlider'
 import { globalKeyAllowed } from '../lib/globalKeys'
 
 type MetaState = { meta: GlobeMeta } | { error: string }
@@ -448,15 +449,7 @@ export function GlobeMultiPanel({
         <button type="button" className="gmp-arrow" onClick={() => stepShared(-1)} disabled={sharedIdx <= 0} aria-label="früher">
           ‹
         </button>
-        <input
-          type="range"
-          className="radar-slider"
-          min={0}
-          max={Math.max(0, sharedTimes.length - 1)}
-          value={Math.max(0, sharedIdx)}
-          disabled={!sharedTimes.length}
-          onChange={(e) => setSharedMs(sharedTimes[+e.target.value])}
-        />
+        <TimeSlider times={sharedTimes} index={Math.max(0, sharedIdx)} onIndex={(i) => setSharedMs(sharedTimes[i])} />
         <button
           type="button"
           className="gmp-arrow"

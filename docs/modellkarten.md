@@ -1024,3 +1024,23 @@ in einer eigenen Zeile.
 - **Offen**: Einordnung gegen ERA5 (Anomalie/Rang je Datum; braucht CDS-Konto und
   eine Vorberechnung). Ohne sie ist „extrem" absolut — Kälte in Jakutien im Januar
   ist dort normal.
+
+### Tagesmarken in der Zeitleiste (2026-12-08, auf Wunsch)
+
+Beide Kartenregler (Globus/Einzelkarte in `GlobePanel`, Panel-Ansicht in
+`GlobeMultiPanel`) sind ein gemeinsamer `components/TimeSlider.tsx`: je
+UTC-Mitternacht ein dünner Strich mit dem beginnenden Tag darunter
+(Rechenkern `config/dayMarks.ts` mit Tests); die gültige Zeit daneben steht
+größer und fett. **Der Regler läuft über die ZEIT, nicht über den Index der
+Zeitschritte** — auf dem Index-Regler rückten die Tage im 3-h-/6-h-Takt
+hinten eng zusammen, die ungleichen Strichabstände sahen falsch aus
+(gemeldet). Er rastet auf den vorhandenen Schritten ein (`nearestTimeIndex`);
+Pfeiltasten/Pos1/Ende gehen per eigenem `onKeyDown` Schritt für Schritt (der
+native `step` würde auf denselben Schritt zurückrasten), Shift sechs.
+Beschriftet wird jeder n-te Tag mit festem Takt, n so, dass ≥ 36 px zwischen
+zwei Labels liegen. Die Lage rechnet mit 16 px Daumenbreite des nativen
+Reglers (`THUMB_PX` und `.day-tick` in `index.css` müssen zusammenpassen).
+In der Panel-Ansicht reserviert die Zeitangabe nur 16ch (breiteste Form
+„Mo 28.08. 08 UTC" gemessen 135 px von 146) statt der 25ch der Globusansicht
+mit „+174 h" — der Regler bekommt dadurch den ganzen freien Platz der Leiste
+(bei 1600 px 358 statt 275 px): bis ~9 Tage Spanne ist jeder Tag beschriftet.

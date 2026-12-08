@@ -42,6 +42,7 @@ import { addFieldMaxima, SIGWX_MAXIMA } from '../render/fieldMaxima'
 import { SigwxLegend, SigwxReadout } from './Sigwx'
 import { MAXIMA_OPTIONS } from '../config/globeMaxima'
 import { runLabel, validLabel } from '../config/globeFormat'
+import { TimeSlider } from './TimeSlider'
 import { WindParticles } from '../render/windParticles'
 import { WindBarbs } from '../render/windBarbs'
 import { starTileDataUrl } from '../render/starfield'
@@ -256,6 +257,7 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
   const variable = getGlobeVariable(varId)
   const vm = meta?.variables[varId]
   const steps = useMemo(() => vm?.steps ?? [], [vm])
+  const stepTimes = useMemo(() => (meta ? steps.map((s) => validMs(meta, s)) : []), [meta, steps])
   const run = meta ? runMs(meta) : NaN
   const idx = steps.length ? nearestStepIndex(steps, run, targetMs) : 0
   const step = steps[idx]
@@ -1161,19 +1163,14 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
         >
           {playing ? '❚❚' : '▶'}
         </button>
-        <div className="radar-slider">
-          <input
-            type="range"
-            min={0}
-            max={Math.max(0, steps.length - 1)}
-            value={idx}
-            onChange={(e) => {
-              setPlaying(false)
-              goTo(Number(e.target.value))
-            }}
-            disabled={!steps.length}
-          />
-        </div>
+        <TimeSlider
+          times={stepTimes}
+          index={idx}
+          onIndex={(i) => {
+            setPlaying(false)
+            goTo(i)
+          }}
+        />
         <span
           className="radar-step globe-step"
           title={offTarget ? `${model.label} reicht nicht bis zum gewählten Termin — gezeigt ist der nächstgelegene.` : undefined}

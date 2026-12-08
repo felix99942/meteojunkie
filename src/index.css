@@ -4786,6 +4786,50 @@ button:focus-visible {
   min-width: 25ch;
 }
 
+/* Die gültige Zeit ist DIE Angabe der Modellkarten — groß, damit man beim
+   Durchziehen sofort sieht, welcher Tag gerade läuft (auf Wunsch größer). */
+.globe .radar-step.globe-step {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+/* Tagesgrenzen im Regler (TimeSlider): dünner Strich je UTC-Mitternacht, darunter
+   klein der beginnende Tag. Die Lage rechnet mit der Daumenbreite des Reglers
+   (16 px): dessen Mitte läuft von 8 px bis Breite − 8 px, nicht über die volle
+   Breite. Klicks gehen durch auf den Regler. */
+.radar-slider.has-days {
+  position: relative;
+  padding-bottom: 12px;
+}
+
+.day-ticks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.day-tick {
+  position: absolute;
+  top: 0;
+  bottom: 1px;
+  left: calc(8px + var(--f) * (100% - 16px));
+  width: 1px;
+  background: var(--ink-muted);
+  opacity: 0.75;
+}
+
+.day-tick-label {
+  position: absolute;
+  bottom: -1px;
+  left: 3px;
+  font-size: 10px;
+  line-height: 1;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
 .globe-step em {
   font-style: normal;
   color: var(--ink-muted);
@@ -6173,6 +6217,14 @@ button:focus-visible {
 .gmp .radar-bar > .radar-slider {
   flex-basis: 180px;
   min-width: 140px;
+}
+
+/* Die Zeitangabe der Panel-Ansicht hat kein „+174 h" — die 25ch der
+   Globusansicht standen hier als Lücke und fehlten dem Regler (auf Wunsch:
+   der Regler nimmt den ganzen freien Platz, damit möglichst jeder Tag eine
+   Beschriftung bekommt). Weiterhin fest breit, sonst zuckt der Regler. */
+.gmp .radar-step.globe-step {
+  min-width: 16ch;
 }
 
 .gmp-full {
