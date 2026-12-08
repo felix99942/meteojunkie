@@ -120,7 +120,17 @@
   galten immer die vollen 75 min: am 08.12. scheiterte der Ingest wieder zur
   Freigabe, der Deploy war 08:15 durch, der zweite Versuch kam erst 08:50. Braucht das Worker-Secret
   `GITHUB_DISPATCH_TOKEN` (fine-grained, nur dieses Repo, „Actions: Read and
-  write"), ohne es tut das Modul nichts. Und ECMWF geht im Workflow **gleich
+  write"), ohne es tut das Modul nichts.
+  **Abruf über den Google-Cloud-Spiegel** (`MIRRORS` in
+  `scripts/ecmwf-ingest.py`, seit 2026-12-08, Rückfall je Feld auf
+  data.ecmwf.int). Ausgewertet 02.–08.12.: der erste Abruf zur Freigabe
+  (Dispatch 07:35) scheiterte an JEDEM Tag, live war der 00-UTC-Lauf erst
+  nach dem zweiten Versuch ~09:07–09:18 (03.12. 09:41), 0,1° ~09:46. Der
+  Spiegel `storage.googleapis.com/ecmwf-open-data` hat den Lauf ~2,5 min nach
+  ECMWF, lieferte zur Stoßzeit fehlerfrei (Ingest-Test 2 Schritte 15 s gegen
+  85 s über AWS). Der AWS-Spiegel drosselt mit 503 SlowDown (7 von 10
+  Einzelabrufen), Azure ist nicht öffentlich — beide nicht nehmen. Die
+  Vollständigkeit prüfen Worker und `--latest` weiter bei ECMWF selbst. Und ECMWF geht im Workflow **gleich
   nach seinem Ingest** nach R2 (`… sofort nach R2`), nicht erst am Ende — nur
   bei Nicht-Push-Läufen, weil ein Push das Datenformat ändern kann und die
   passende App erst am Ende hinausgeht. ICON hängt weiter am Cron.

@@ -51,12 +51,46 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 from nwp_common import Missing, decode_grib, http_get, ingest, run_id, url_exists
 
-BASE = 'https://data.ecmwf.int/forecasts'
+# QUELLEN, in dieser Reihenfolge (seit 2026-12-08): zuerst der Google-Cloud-
+# Spiegel von ECMWF Open Data, dann data.ecmwf.int. Ausgewertet 02.–08.12.2026:
+# der Abruf direkt zur Freigabe (Dispatch 07:35 UTC) scheiterte an JEDEM Tag nach
+# 10–25 min im Gedränge bei data.ecmwf.int, der zweite Versuch ~08:55 lief in
+# 7–9 min durch — live war der 00-UTC-Lauf so erst ~09:10. Gemessen 08.12.:
+#   * Google Cloud (`storage.googleapis.com/ecmwf-open-data`): Lauf um 07:36:27
+#     (2,5 min nach ECMWF, der Deploy holt ab ~07:38), gleiche Pfade und
+#     .index-Dateien, Range-Abrufe; 10 von 10 Feldern in ~0,65 s.
+#   * AWS (`ecmwf-forecasts.s3.eu-central-1.amazonaws.com`): 33 s nach ECMWF,
+#     aber 503 SlowDown bei 7 von 10 Abrufen (auch einzeln, nicht nur unter
+#     unserer Last); im Ingest-Test 238 Neuversuche in 2 Schritten — NICHT nehmen.
+#   * Azure (`ai4edataeuwest`): „Public access is not permitted" (409).
+# Scheitert ein Feld am Spiegel (auch 404: Spiegel noch nicht nachgezogen),
+# kommt es von data.ecmwf.int.
+MIRRORS = [
+    'https://storage.googleapis.com/ecmwf-open-data',
+    'https://data.ecmwf.int/forecasts',
+]
+#: Versuche am Spiegel, bevor ein Feld zu ECMWF wechselt (Pausen 1+2+4+8 s)
+MIRROR_TRIES = 5
+
+
+def fetch(path: str, rng: tuple[int, int] | None = None, deadline: float = 8) -> bytes:
+    """Datei (Pfad ab dem Datumsverzeichnis) vom ersten Spiegel, der sie liefert."""
+    for i, base in enumerate(MIRRORS):
+        last = i == len(MIRRORS) - 1
+        try:
+            return http_get(f'{base}/{path}', rng, deadline=deadline, **({} if last else {'tries': MIRROR_TRIES}))
+        except Exception as e:
+            if last:
+                raise
+            print(f'    {base.split("/")[2]} gibt {path.rsplit("/", 1)[-1]} nicht her ({type(e).__name__}), weiter bei der nächsten Quelle',
+                  file=sys.stderr, flush=True)
+    raise RuntimeError('unreachable')
 
 
 class Res:
@@ -143,16 +177,18 @@ PARAM_ALIASES = {'10fg3': '10fg', '10fg6': '10fg'}
 
 
 def step_files(run: datetime, step: int, stream: str = 'oper') -> list[str]:
-    """Dateien (ohne Endung) eines Schritts — bei 0,1° Boden und Druckflächen getrennt."""
-    base = f"{BASE}/{run:%Y%m%d}/{run:%H}z/ifs/{R.tag}/{stream}/{run:%Y%m%d%H}0000-{step}h-{stream}-fc"
+    """Dateien (ohne Endung, Pfad ohne Quelle) eines Schritts — bei 0,1° Boden und Druckflächen getrennt."""
+    base = f"{run:%Y%m%d}/{run:%H}z/ifs/{R.tag}/{stream}/{run:%Y%m%d%H}0000-{step}h-{stream}-fc"
     if not R.split:
         return [base]
     return [base + '-sfc'] if stream == 'wave' else [base + '-sfc', base + '-pl']
 
 
 def run_complete(run: datetime) -> bool:
-    """Vollständig = der LETZTE Schritt ist da (die Dateien erscheinen der Reihe nach)."""
-    return all(url_exists(f + '.index') for f in step_files(run, R.steps[-1]))
+    """Vollständig = der LETZTE Schritt ist da (die Dateien erscheinen der Reihe nach).
+    Geprüft bei ECMWF selbst — dieselbe Regel wie der Deploy-Auslöser im Worker;
+    hinkt der Spiegel ein paar Sekunden nach, übernimmt `fetch` die Lücke."""
+    return all(url_exists(f'{MIRRORS[-1]}/{f}.index') for f in step_files(run, R.steps[-1]))
 
 
 def latest_run(now: datetime) -> datetime:
@@ -173,7 +209,7 @@ def fetch_step(run: datetime, step: int, pool: ThreadPoolExecutor) -> dict:
     for stream, fields in (('oper', FIELDS), ('wave', WAVE_FIELDS)):
         for url in step_files(run, step, stream):
             try:
-                index = [json.loads(line) for line in http_get(url + '.index').decode().splitlines() if line.strip()]
+                index = [json.loads(line) for line in fetch(url + '.index').decode().splitlines() if line.strip()]
             except Missing:
                 if stream == 'oper':
                     raise
@@ -185,7 +221,7 @@ def fetch_step(run: datetime, step: int, pool: ThreadPoolExecutor) -> dict:
                     rows[key] = row
             for key, row in rows.items():
                 futures[fields[key]] = pool.submit(
-                    http_get, url + '.grib2', (row['_offset'], row['_length']), deadline=R.deadline)
+                    fetch, url + '.grib2', (row['_offset'], row['_length']), deadline=R.deadline)
     out: dict = {}
     for name, fut in futures.items():
         try:
