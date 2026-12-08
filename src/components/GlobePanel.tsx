@@ -17,7 +17,7 @@ import { ALPS_TOWNS } from '../config/alpsTowns'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { BASE_STYLE, buildGraticuleBox, EMPTY_FC, loadBasemap, OVERLAY_INSERT_BEFORE } from '../render/basemap'
+import { MODEL_MAP_STYLE, buildGraticuleBox, EMPTY_FC, loadBasemap, OVERLAY_INSERT_BEFORE } from '../render/basemap'
 import {
   addReliefTerrain,
   addTopoLayer,
@@ -355,7 +355,7 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
     const map = new maplibregl.Map({
       container: el,
       style: {
-        ...BASE_STYLE,
+        ...MODEL_MAP_STYLE,
         projection: { type: 'globe' },
         // Atmosphärenschein am Kugelrand — auf der ganzen Kugel voll, beim
         // Hineinzoomen ausgeblendet (in den flachen Ansichten stört er nur)

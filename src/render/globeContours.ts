@@ -118,6 +118,12 @@ export interface ContourStyle {
   coreHW?: number
   haloHW?: number
   haloAlpha?: number
+  /**
+   * Weit herausgezoomt (Kachelzoom ≤ `maxZ`): schmalerer Kern und nur jede
+   * `every`-te Linie — sonst laufen die Linien zu einem dunklen Geflecht
+   * zusammen, das wie EINE dicke Linie wirkt (gemeldet, Europaausschnitt).
+   */
+  far?: { maxZ: number; coreHW: number; every: number }
   /** Schrift der Beschriftung, wenn sie anders sein soll als die Linie */
   labelCore?: [number, number, number]
   labelHalo?: [number, number, number]
@@ -138,8 +144,12 @@ export const CONTOUR_STYLES: Record<'msl' | 'gh500' | 'gh300' | 'wind300' | 'ban
   band: {
     core: [44, 46, 52],
     halo: [0, 0, 0],
-    // 0,35 war im Bild kaum zu sehen; 0,55 ist ~1 px, gerade noch dezent
+    // 0,35 war im Bild kaum zu sehen; 0,55 ist ~1 px, gerade noch dezent.
+    // Herausgezoomt (Europa und weiter) feiner und jede zweite Linie (auf
+    // Wunsch 2026-12-08: „das können feine Linien sein") — dort trägt die
+    // Fläche die Information, die Linie nur die Orientierung
     coreHW: 0.55,
+    far: { maxZ: 3, coreHW: 0.3, every: 2 },
     haloHW: 0.9,
     haloAlpha: 0,
     labelCore: [16, 17, 20],
@@ -189,7 +199,8 @@ export function contourTile(
   size = 256,
   min = -Infinity,
 ): { rgba: Uint8ClampedArray; labels: ContourLabel[] } {
-  const step = interval * (z <= 2 ? 2 : 1)
+  const far = style.far && z <= style.far.maxZ ? style.far : null
+  const step = interval * (far ? far.every : z <= 2 ? 2 : 1)
   const shift = f.step / 2
   const { ni, nj } = f.grid
   // Werte an den Pixelmitten, mit BORDER Pixeln Rand: einer für den
@@ -225,7 +236,7 @@ export function contourTile(
     }
   }
 
-  const coreHW = style.coreHW ?? CORE_HW
+  const coreHW = far ? far.coreHW : (style.coreHW ?? CORE_HW)
   const haloHW = style.haloHW ?? HALO_HW
   const haloAlpha = style.haloAlpha ?? HALO_ALPHA
   const rgba = new Uint8ClampedArray(size * size * 4)

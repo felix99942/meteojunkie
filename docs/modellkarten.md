@@ -1065,3 +1065,15 @@ Farbe aus deren Legende gelesen (Referenzbild vom User): 4-gpdm-Stufen
 `legendMultiple: 16`. Vorher 2-gpdm-Bänder auf der Temperaturrampe. Von
 `MAP_VIVID` ausgenommen (`VIVID_EXEMPT`) — gesättigt stimmten die Farben nicht
 mehr mit der Vorlage überein.
+
+### Feinere Linien (2026-12-08, auf Wunsch)
+
+- **Kantenlinien der Farbflächen** (`CONTOUR_STYLES.band.far`): bei Kachelzoom
+  ≤ 3 (Europaausschnitt und weiter) Kern 0,3 statt 0,55 und nur jede zweite
+  Linie. Herausgezoomt liefen die Linien zu einem dunklen Geflecht zusammen,
+  das wie eine dicke Linie wirkte.
+- **Grenzen und Küsten** der Modellkarten: eigener `MODEL_MAP_STYLE` in
+  `render/basemap.ts` (Globus und Panels), Breite wächst mit dem Zoom
+  (Kern 0,5 → 1,1 px, Casing 1,2 → 2,2 px, Deckkraft 0,6). Die übrigen Karten
+  behalten `BASE_STYLE`. Bundesländer mit fester Breite, damit die
+  Strichelung 3/2 px bleibt (`line-dasharray` skaliert mit der Breite).

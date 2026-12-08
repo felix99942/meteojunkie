@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { BASE_STYLE, buildGraticuleBox, EMPTY_FC, loadBasemap, OVERLAY_INSERT_BEFORE } from '../render/basemap'
+import { MODEL_MAP_STYLE, buildGraticuleBox, EMPTY_FC, loadBasemap, OVERLAY_INSERT_BEFORE } from '../render/basemap'
 import { CLOUD_LAYER_ALPHA, CLOUD_LAYER_RAMPS, CLOUD_OCTA_ALPHA, globeTileUrl, GLOBE_TILE_SIZE } from '../render/globeTiles'
 import { globeBandUrl, registerGlobeProtocol } from '../render/globeProtocol'
 import { addWorldLabels } from '../render/worldLabels'
@@ -131,7 +131,7 @@ export function GlobeMapPanel(props: Props) {
     registerGlobeProtocol(globeFieldSource)
     const map = new maplibregl.Map({
       container: el,
-      style: { ...BASE_STYLE, projection: { type: 'mercator' } },
+      style: { ...MODEL_MAP_STYLE, projection: { type: 'mercator' } },
       bounds: cb.current.region.bounds,
       fitBoundsOptions: { padding: 4 },
       attributionControl: false,

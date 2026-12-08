@@ -195,3 +195,30 @@ export function buildGraticuleBox(
   }
   return { type: 'FeatureCollection', features }
 }
+
+/**
+ * Grundkarte der MODELLKARTEN (Globus und Panels): Küsten, Staats- und
+ * Landesgrenzen FEINER als in `BASE_STYLE` (auf Wunsch 2026-12-08: „die
+ * Landesgrenzen müssten nicht so fett sein"). Über großen Farbflächen und
+ * weit herausgezoomt wurde das Casing-Paar (3 + 1,5 px) zu einem weißen
+ * Gewirr; jetzt wächst die Breite mit dem Zoom, Europa-Übersicht ~1 px Kern.
+ * Die übrigen Karten der Seite behalten `BASE_STYLE`.
+ */
+const zoomWidth = (far: number, near: number) =>
+  ['interpolate', ['linear'], ['zoom'], 2, far, 7, near] as unknown as number
+const THIN_PAINT: Record<string, Record<string, unknown>> = {
+  'coast-casing': { 'line-width': zoomWidth(1.2, 2.2), 'line-opacity': 0.6 },
+  coast: { 'line-width': zoomWidth(0.5, 1.1) },
+  'borders-casing': { 'line-width': zoomWidth(1.2, 2.2), 'line-opacity': 0.6 },
+  borders: { 'line-width': zoomWidth(0.5, 1.1) },
+  // Bundesländer: feste Breiten, weil die Strichelung mit der Breite skaliert —
+  // beide Paare ergeben weiter 3 px Strich / 2 px Lücke
+  'admin1-casing': { 'line-width': 1.4, 'line-opacity': 0.6, 'line-dasharray': [3 / 1.4, 2 / 1.4] },
+  admin1: { 'line-width': 0.6, 'line-dasharray': [5, 10 / 3] },
+}
+export const MODEL_MAP_STYLE: StyleSpecification = {
+  ...BASE_STYLE,
+  layers: BASE_STYLE.layers.map((l) =>
+    THIN_PAINT[l.id] ? ({ ...l, paint: { ...(l as { paint?: object }).paint, ...THIN_PAINT[l.id] } } as typeof l) : l,
+  ),
+}
