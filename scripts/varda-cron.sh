@@ -72,14 +72,24 @@ run_varda() {
 # Kennung (vorher nur ein Probelauf mit --lead 12) muss trotzdem hoch
 stamp() { grep -o '"generated":"[^"]*"' public/nwp/varda/meta.json 2>/dev/null || true; }
 before=$(stamp)
-# Ein zweiter Versuch nach 5 Minuten: scheitert der Abruf einmal (Analyse doch
+# Bis zu drei Versuche, je 10 Minuten Abstand: scheitert der Abruf (Analyse doch
 # noch lückenhaft, Netz kurz weg) oder schiesst der Kernel den Lauf ab, fiele sonst
-# der ganze Termin aus. Vor dem zweiten Versuch wird wieder auf Speicher gewartet.
-if ! run_varda "$@"; then
-  echo "Lauf gescheitert — zweiter Versuch in 5 Minuten"
-  sleep 300
-  run_varda "$@"
-fi
+# der ganze Termin aus. Vor jedem Versuch wird wieder auf Speicher gewartet.
+# Ein Wiederholversuch nach 5 Minuten reichte nicht (09.12. 00 UTC): beim ersten
+# Versuch fehlte der KENDA-Analyse noch der Druck (`KeyError: 'P'`), obwohl
+# `--latest` den Termin schon meldete, beim zweiten riss der Download ab, und
+# der Termin fiel aus.
+VARDA_ATTEMPTS="${VARDA_ATTEMPTS:-3}"
+attempt=1
+until run_varda "$@"; do
+  if (( attempt >= VARDA_ATTEMPTS )); then
+    echo "Lauf $VARDA_ATTEMPTS-mal gescheitert — Termin fällt aus"
+    exit 1
+  fi
+  attempt=$(( attempt + 1 ))
+  echo "Lauf gescheitert — Versuch $attempt von $VARDA_ATTEMPTS in 10 Minuten"
+  sleep 600
+done
 after=$(stamp)
 
 if [[ "$before" == "$after" ]]; then

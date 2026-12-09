@@ -40,6 +40,14 @@
   kommt dadurch auch nach einem OOM. `TimeoutStartSec` 3 → 4 h. Der Weck-Dienst
   (`varda-wake.service`, 150 min) ist unverändert — nachts läuft daneben nichts, die
   Speicherwartezeit greift dort praktisch nie.
+  **Drei Versuche im Abstand von 10 min** (seit 2026-12-09, `VARDA_ATTEMPTS`; vorher
+  ein zweiter nach 5 min): Am 09.12. fiel der 00-UTC-Lauf aus, obwohl der Laptop
+  wach und online war. Beim ersten Versuch (02:53 UTC) fehlte der KENDA-Analyse noch
+  der Druck (`KeyError: 'P'`), obwohl `--latest` den Termin schon meldete — gelistet
+  heißt also nicht vollständig. Beim zweiten riss der KENDA-Download ab
+  (`ChunkedEncodingError`/Broken pipe, im Systemlog kein WLAN-Abbruch: Server oder
+  Funkstrecke). Die Bereitschaft kam erst NACH dem Fehler. Im schlechtesten Fall
+  (Analysewartezeit + drei Läufe) können die 150 min des Weck-Dienstes knapp werden.
   **Drei Abweichungen von den Vorgaben des Modell-Repositorys, alle gemessen
   nötig**: PyTorch cu128 statt cu124 (RTX 5090 = sm_120), Ein-GPU-Runner statt
   `runner.parallel` (sonst „Default process group has not been initialized"),
