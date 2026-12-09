@@ -4,7 +4,7 @@
 // Keine Kacheln, keine Schrift auf der Karte (MapLibre-Schrift bräuchte eine externe
 // Glyphenquelle) — Kennung und Meldung zeigt der Tooltip beim Überfahren.
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import type { Feature, FeatureCollection } from 'geojson'
@@ -14,6 +14,7 @@ import { avsatTemplate, registerAvsatProtocol } from '../render/aviationSatTiles
 import { registerGlobeProtocol } from '../render/globeProtocol'
 import { GLOBE_TILE_SIZE } from '../render/globeTiles'
 import { globeFieldSource } from '../api/globeData'
+import { WindBarbs, type WindSampler } from '../render/windBarbs'
 import {
   CATEGORY_COLORS,
   NO_CATEGORY_COLOR,
@@ -23,6 +24,16 @@ import {
   type MetarPoint,
   type Sigmet,
 } from '../config/aviation'
+
+export interface ProbeResult {
+  text: string
+  cls?: { label: string; color: string } | null
+}
+
+function formatLatLon(lat: number, lon: number): string {
+  const f = (v: number, p: string, n: string) => `${Math.abs(v).toFixed(1).replace('.', ',')}° ${v >= 0 ? p : n}`
+  return `${f(lat, 'N', 'S')} ${f(lon, 'O', 'W')}`
+}
 
 /** Atmosphärenschein am Kugelrand, beim Hineinzoomen ausgeblendet (wie in den Modellkarten). */
 const SKY: maplibregl.SkySpecification = { 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 4, 0.8, 6, 0] }
@@ -75,7 +86,13 @@ export function AviationGlobe({
   satelliteKey,
   fieldUrl,
   fieldMaxZoom,
+  probe,
+  windSampler,
 }: {
+  /** Wert der Wetterkarte am Zeiger (Text und Stufe), oder null ohne Karte. */
+  probe: ((lat: number, lon: number) => ProbeResult | null) | null
+  /** Windfiedern der gewählten Fläche, oder null. */
+  windSampler: WindSampler | null
   /**
    * Kachelvorlage einer Modellgröße (`globeTileUrl`, gerechnet von der Kachel-Pipeline der
    * Modellkarten) oder null. Liegt ÜBER dem Satellitenbild und unter Küsten und Meldungen.
@@ -98,6 +115,8 @@ export function AviationGlobe({
   const mapRef = useRef<maplibregl.Map | null>(null)
   const readyRef = useRef(false)
   // Aktuelle Daten für die Ereignisse der Karte (die nur einmal angehängt werden)
+  const [probeAt, setProbeAt] = useState<{ lat: number; lon: number } | null>(null)
+  const barbsRef = useRef<WindBarbs | null>(null)
   const pointsRef = useRef(points)
   const sigmetsRef = useRef(sigmets)
   const onSelectRef = useRef(onSelect)
@@ -170,6 +189,7 @@ export function AviationGlobe({
     // Überfahren: Station hat Vorrang vor der SIGMET-Fläche darunter
     map.on('mousemove', (e) => {
       if (!readyRef.current) return
+      setProbeAt({ lat: e.lngLat.lat, lon: e.lngLat.wrap().lng })
       const hit = map.queryRenderedFeatures(e.point, { layers: ['metars'] })[0]
       if (hit) {
         const p = pointsRef.current.find((x) => x.id === hit.properties?.id)
@@ -195,7 +215,11 @@ export function AviationGlobe({
           .addTo(map)
       } else popup.remove()
     })
-    map.on('mouseout', () => popup.remove())
+    map.on('mouseout', () => {
+      popup.remove()
+      setProbeAt(null)
+    })
+    barbsRef.current = new WindBarbs(map)
     map.on('click', 'metars', (e) => {
       const id = e.features?.[0]?.properties?.id
       if (typeof id === 'string') onSelectRef.current(id)
@@ -203,6 +227,8 @@ export function AviationGlobe({
 
     return () => {
       readyRef.current = false
+      barbsRef.current?.destroy()
+      barbsRef.current = null
       popup.remove()
       map.remove()
       mapRef.current = null
@@ -280,5 +306,35 @@ export function AviationGlobe({
     map.flyTo({ center: [focus.lon, focus.lat], zoom: Math.max(map.getZoom(), 5), duration: 1200 })
   }, [focus])
 
-  return <div ref={containerRef} className="avwx-globe" />
+  useEffect(() => {
+    barbsRef.current?.set(windSampler)
+  }, [windSampler])
+
+  const shown = probe && probeAt ? probe(probeAt.lat, probeAt.lon) : null
+  return (
+    <>
+      <div ref={containerRef} className="avwx-globe" />
+      {probe && (
+        <div className="avwx-probe">
+          {shown ? (
+            <>
+              <strong>{shown.text}</strong>
+              {shown.cls && (
+                <span className="avwx-probe-cls" style={{ borderColor: shown.cls.color }}>
+                  {shown.cls.label}
+                </span>
+              )}
+              {probeAt && (
+                <span className="avwx-muted">
+                  {formatLatLon(probeAt.lat, probeAt.lon)}
+                </span>
+              )}
+            </>
+          ) : (
+            <span className="avwx-muted">{probeAt ? 'kein Wert' : 'Zeiger auf die Karte: Wert ablesen'}</span>
+          )}
+        </div>
+      )}
+    </>
+  )
 }

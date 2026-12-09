@@ -5,7 +5,19 @@
 // Die Spalte genügt als Einheit: der Abstand hängt nur von der Länge ab.
 
 import maplibregl from 'maplibre-gl'
-import { buildGreyLut, GEO_SATS, IR_COLORMAP_URL, satOrder, satTileUrl, tileColumnLon, tileNeedsSat } from '../config/aviationSatellite'
+import {
+  buildGreyLut,
+  GEO_SATS,
+  IR_COLORMAP_URL,
+  lonDistance,
+  satLatWeight,
+  satOrder,
+  satTileUrl,
+  seamWeight,
+  tileColumnLon,
+  tileNeedsSat,
+  tileRowLat,
+} from '../config/aviationSatellite'
 import { parseGibsColormap } from '../config/gibsReadout'
 
 export const AVSAT_PROTOCOL = 'avsat'
@@ -69,28 +81,37 @@ async function compose(z: number, x: number, y: number, signal: AbortSignal): Pr
   )
   const out = new ImageData(SIZE, SIZE)
   const dst = out.data
+  const rowWeight = new Float32Array(SIZE)
+  for (let py = 0; py < SIZE; py++) rowWeight[py] = satLatWeight(tileRowLat(z, y, py, SIZE))
+  const rgb = (i: number, o: number, c: number): number => {
+    const src = sources[i] as Uint8ClampedArray
+    // Graustufe (R = G = B) der Meteosat-Bilder in die Farbtabelle der GIBS-Bilder
+    return lut && GEO_SATS[i].source === 'eumetview' ? lut[src[o] * 3 + c] : src[o + c]
+  }
   for (let px = 0; px < SIZE; px++) {
-    const order = satOrder(tileColumnLon(z, x, px, SIZE)).filter((i) => sources[i])
+    const lon = tileColumnLon(z, x, px, SIZE)
+    const order = satOrder(lon).filter((i) => sources[i])
     if (!order.length) continue
+    const dist = order.map((i) => lonDistance(lon, GEO_SATS[i].lon))
     for (let py = 0; py < SIZE; py++) {
+      const fade = rowWeight[py]
+      if (fade <= 0) continue
       const o = (py * SIZE + px) * 4
-      for (const i of order) {
-        const src = sources[i] as Uint8ClampedArray
-        if (src[o + 3] < 8) continue
-        if (lut && GEO_SATS[i].source === 'eumetview') {
-          // Graustufe (R = G = B) in die Farbtabelle der GIBS-Bilder
-          const g = src[o] * 3
-          dst[o] = lut[g]
-          dst[o + 1] = lut[g + 1]
-          dst[o + 2] = lut[g + 2]
-        } else {
-          dst[o] = src[o]
-          dst[o + 1] = src[o + 1]
-          dst[o + 2] = src[o + 2]
-        }
-        dst[o + 3] = src[o + 3]
-        break
+      // die ersten beiden Satelliten mit Daten an diesem Pixel
+      let a = -1
+      let b = -1
+      for (let k = 0; k < order.length && b < 0; k++) {
+        if ((sources[order[k]] as Uint8ClampedArray)[o + 3] < 8) continue
+        if (a < 0) a = k
+        else b = k
       }
+      if (a < 0) continue
+      // Mischen nur, wenn der nächste Satellit selbst Daten hat — sonst gilt der Vertreter ganz
+      const w = a === 0 && b >= 0 ? seamWeight(dist[a], dist[b]) : 1
+      const ia = order[a]
+      const ib = b >= 0 ? order[b] : ia
+      for (let c = 0; c < 3; c++) dst[o + c] = w * rgb(ia, o, c) + (1 - w) * rgb(ib, o, c)
+      dst[o + 3] = (sources[ia] as Uint8ClampedArray)[o + 3] * fade
     }
   }
   return createImageBitmap(out)

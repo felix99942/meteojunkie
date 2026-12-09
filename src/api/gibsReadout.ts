@@ -15,7 +15,7 @@ const tiles = new Map<string, Promise<{ data: Uint8ClampedArray; size: number }>
 /** Ergebnis am Punkt: Wert, „nicht eindeutig" (Mischfarbe am Wolkenrand) oder „kein Wert". */
 export type Readout = { kind: 'value'; value: number } | { kind: 'ambiguous' } | { kind: 'nodata' }
 
-function loadColormap(url: string): Promise<ColorStop[]> {
+export function loadGibsColormap(url: string): Promise<ColorStop[]> {
   let p = colormaps.get(url)
   if (!p) {
     p = fetch(url)
@@ -59,10 +59,21 @@ function loadTile(url: string): Promise<{ data: Uint8ClampedArray; size: number 
 export async function gibsReadout(product: SatelliteProduct, time: number, lat: number, lon: number): Promise<Readout> {
   const spec = product.readout
   if (!spec) return { kind: 'nodata' }
+  return gibsLayerReadout(product.name, spec, time, lat, lon)
+}
+
+/** Dasselbe für einen beliebigen GIBS-Layer (die weltweiten Wolkenobergrenzen nehmen GOES und Himawari). */
+export async function gibsLayerReadout(
+  layer: string,
+  spec: { colormap: string; tileMatrix: string; zoom: number },
+  time: number,
+  lat: number,
+  lon: number,
+): Promise<Readout> {
   const { x, y, px, py } = tilePixel(lat, lon, spec.zoom)
   const iso = new Date(time).toISOString().replace('.000', '')
-  const url = `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${product.name}/default/${iso}/${spec.tileMatrix}/${spec.zoom}/${y}/${x}.png`
-  const [stops, tile] = await Promise.all([loadColormap(spec.colormap), loadTile(url)])
+  const url = `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${layer}/default/${iso}/${spec.tileMatrix}/${spec.zoom}/${y}/${x}.png`
+  const [stops, tile] = await Promise.all([loadGibsColormap(spec.colormap), loadTile(url)])
   const v = valueAtPixel(tile.data, tile.size, px, py, stops)
   return v === 'none' ? { kind: 'nodata' } : v == null ? { kind: 'ambiguous' } : { kind: 'value', value: v }
 }

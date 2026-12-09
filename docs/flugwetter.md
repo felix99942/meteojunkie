@@ -92,14 +92,22 @@
   R2-Schreibvorgänge**, die Kacheln kommen direkt von NASA/EUMETSAT.
   **Einheitliche Farbe**: EUMETView liefert NUR Graustufen, GIBS die NASA-Farbtabelle
   (`Clean_Longwave_Infrared_Window_Band`). Europa stand grau neben einem bunten
-  Atlantik. Die Graustufen werden deshalb über `GREY_CALIBRATION` in Temperatur und
-  dann in die NASA-Farbe übersetzt. Die Skala nennt EUMETView nicht — GEEICHT am
-  09.12.2026 20:40 UTC über dem Atlantik, wo MTG und GOES-East gleichzeitig hinsehen
-  (48.563 Pixelpaare, GOES-Temperatur über die Farbtabelle zurückgelesen, Median je
-  16er-Grauband: Grau 7 ≈ +26 °C, 135 ≈ −27 °C, 215 ≈ −57 °C). Streuung je Band bis
-  30 K, überwiegend Blickwinkel (Eichgebiet liegt für beide am Scheibenrand) — für die
-  Einfärbung reicht der Median, als Messwert taugt es NICHT. IODC ist mit derselben
-  Tabelle eingefärbt, nicht eigens geeicht. Über ~70° Breite gibt es kein Bild.
+  Atlantik. Die Graustufen werden deshalb in Temperatur und dann in die NASA-Farbe
+  übersetzt. Die Skala nennt EUMETView nicht, GetFeatureInfo liefert nur den 8-bit-Rohwert
+  (MTG `GRAY_INDEX`, kalt = klein, im Bild invertiert; IODC `RED_BAND` = angezeigtes
+  Grau). Sie ist LINEAR: geeicht am 09.12.2026 20:40 UTC über dem Atlantik gegen
+  GOES-East (48.563 Pixelpaare) zu **T = 0,386 · Rohwert − 73,6 °C**, gültig −73 … +25 °C
+  (darüber/darunter abgeschnitten). Bestätigt durch EUMETViews eigenen Farbstil
+  (`GetStyles`, `style_02`): er färbt ab Rohwert 112 ein = −30,4 °C nach der Geraden, die
+  klassische Schwelle. Streuung gegen GOES einige K (Blickwinkel). IODC nur an sechs
+  Punkten gegen MTG geprüft (warm gleich, kalt mit Zeitversatz abweichend) — an der Naht
+  IODC/Himawari bleibt ein leichter Helligkeitsunterschied.
+  **Pole und Nähte** (2026-12-09, gemeldet): über ~65° sieht jeder geostationäre Satellit
+  nur noch streifend; auf der Kugel gab das am Pol harte Keile zwischen den Satelliten,
+  Blockpixel und ein gezacktes schwarzes Loch. Jetzt von 62° bis 72° weich ausgeblendet
+  (`satLatWeight`), darüber kein Bild und kein Wert; an jeder Naht zweier Satelliten wird
+  über 6° Länge gemischt (`seamWeight`) statt hart umgeschaltet. Die Modellfelder sind am
+  Pol in Ordnung (CAT absichtlich erst über 80° leer: dort taugt die Längenableitung nicht).
 
 - **Wetterkarten aus ECMWF** (seit 2026-12-09, `config/aviationLayers.ts`): Auswahl im
   Ebenenkasten — Turbulenz CAT FL300–390, Vereisung FL050–180, Gewitter/CB,
@@ -111,5 +119,14 @@
   der Größe, Vorgabe ist der Termin, der JETZT am nächsten liegt; beim Wechsel der Größe
   springt sie dorthin zurück. Alles Diagnosen aus einem Modell, kein Ersatz für WAFS
   (nicht frei) — der Tooltip sagt das.
+
+- **Wert am Zeiger und Windfiedern** (2026-12-09, auf Wunsch): unten rechts der Wert der
+  gewählten Wetterkarte am Mauszeiger, mit grober Einstufung (`wxClass`,
+  `config/aviationLayers.ts`, Grenzen = Farbskala, NICHT geeicht): CAT < 6 keine, < 12
+  leicht, < 20 mäßig, sonst schwer; Vereisung < 30/60/85 keine/leicht/mäßig/stark; CB < 100
+  keine, < 500 einzelne CB möglich, < 1500 wahrscheinlich, sonst kräftige Gewitter.
+  Nullgradgrenze in m und ft, Wind als Richtung/Knoten (Luftfahrt) plus km/h. Bei den
+  Windkarten Windfiedern derselben Fläche (`WindBarbs` der Modellkarten, aus `uv{p}`).
+  Die Felder dafür lädt der Hauptthread (`loadGlobeField`), die Kacheln weiter der Pool.
 
 - **Pflichthinweis** in der Kopfzeile: keine amtliche Flugwetterberatung.

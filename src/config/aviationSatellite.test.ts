@@ -3,6 +3,10 @@ import {
   GEO_SATS,
   buildGreyLut,
   greyToCelsius,
+  rawToCelsius,
+  satLatWeight,
+  seamWeight,
+  tileRowLat,
   lonDistance,
   parseEumetviewLatest,
   parseGibsLatest,
@@ -82,11 +86,11 @@ describe('Termine', () => {
 })
 
 describe('Einfärbung der Meteosat-Graustufen', () => {
-  it('rechnet Grau in Temperatur, monoton fallend', () => {
-    expect(greyToCelsius(0)).toBe(26.1)
-    expect(greyToCelsius(135.5)).toBeCloseTo(-27.4, 5)
-    expect(greyToCelsius(127.5)).toBeCloseTo(-21.1, 1)
-    for (let g = 1; g < 256; g++) expect(greyToCelsius(g)).toBeLessThanOrEqual(greyToCelsius(g - 1))
+  it('rechnet Grau linear in Temperatur', () => {
+    expect(rawToCelsius(112)).toBeCloseTo(-30.4, 1) // Einfärbeschwelle des EUMETView-Stils
+    expect(greyToCelsius(255 - 112)).toBeCloseTo(-30.4, 1)
+    expect(greyToCelsius(0)).toBeCloseTo(24.8, 1)
+    for (let g = 1; g < 256; g++) expect(greyToCelsius(g)).toBeLessThan(greyToCelsius(g - 1))
   })
 
   it('wählt die Farbe mit der nächstgelegenen Temperatur', () => {
@@ -99,5 +103,24 @@ describe('Einfärbung der Meteosat-Graustufen', () => {
     expect([...lut.slice(0, 3)]).toEqual([10, 10, 10]) // +26 °C
     expect([...lut.slice(140 * 3, 140 * 3 + 3)]).toEqual([200, 200, 200]) // ≈ −30 °C
     expect([...lut.slice(250 * 3, 250 * 3 + 3)]).toEqual([0, 255, 0]) // ≈ −71 °C
+  })
+})
+
+describe('Pole und Nähte', () => {
+  it('blendet polwärts aus', () => {
+    expect(satLatWeight(50)).toBe(1)
+    expect(satLatWeight(-67)).toBeCloseTo(0.5, 5)
+    expect(satLatWeight(80)).toBe(0)
+  })
+
+  it('mischt an der Naht', () => {
+    expect(seamWeight(40, 40)).toBe(0.5)
+    expect(seamWeight(38, 44)).toBe(1)
+    expect(seamWeight(39, 41)).toBeCloseTo(0.833, 2)
+  })
+
+  it('rechnet die Breite einer Kachelzeile', () => {
+    expect(tileRowLat(0, 0, 128)).toBeCloseTo(-0.7, 0)
+    expect(tileRowLat(0, 0, 0)).toBeGreaterThan(84)
   })
 })

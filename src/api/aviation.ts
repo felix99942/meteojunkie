@@ -8,7 +8,6 @@
 
 import { useQuery } from '@tanstack/react-query'
 import { parseMetarCsv, type Metar, type MetarPoint, type Sigmet, type Taf } from '../config/aviation'
-import { eumetviewCapsUrl, GEO_SATS, gibsDomainUrl, parseEumetviewLatest, parseGibsLatest } from '../config/aviationSatellite'
 
 const BASE = `${import.meta.env.BASE_URL}api/avwx/`
 
@@ -77,34 +76,3 @@ export function useSigmets() {
   return useQuery<Sigmet[]>({ queryKey: ['avwx', 'isigmet'], queryFn: () => getJson<Sigmet[]>('isigmet'), ...opts })
 }
 
-/**
- * Neueste Termine der fünf Satelliten fürs Infrarotbild der Kugel
- * (`config/aviationSatellite.ts`): GIBS über DescribeDomains, EUMETView über das
- * layer-eigene Capabilities. Ein ausgefallener Dienst lässt nur seinen Satelliten leer.
- */
-export function useSatTimes(enabled: boolean) {
-  return useQuery<Record<string, string | undefined>>({
-    queryKey: ['avwx', 'sat-times'],
-    enabled,
-    queryFn: async () => {
-      const now = Date.now()
-      const entries = await Promise.all(
-        GEO_SATS.map(async (s) => {
-          try {
-            const url = s.source === 'gibs' ? gibsDomainUrl(s, now) : eumetviewCapsUrl(s)
-            const r = await fetch(url)
-            if (!r.ok) return [s.id, undefined] as const
-            const xml = await r.text()
-            return [s.id, (s.source === 'gibs' ? parseGibsLatest(xml) : parseEumetviewLatest(xml)) ?? undefined] as const
-          } catch {
-            return [s.id, undefined] as const
-          }
-        }),
-      )
-      return Object.fromEntries(entries)
-    },
-    staleTime: 5 * 60_000,
-    // Die Satelliten liefern alle 10–15 min
-    refetchInterval: 10 * 60_000,
-  })
-}

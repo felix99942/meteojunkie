@@ -25,6 +25,7 @@
 // liegen die Bilder in einer Map über den Zeitstempel und nicht in einem Array
 // über den Index. Wer ein älteres Bild ansieht, wird nicht weggerissen.
 
+import { CloudTopWorld, WORLD_IR_ID } from './CloudTopWorld'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -168,8 +169,42 @@ function frameLabel(time: number, latest: number): string {
   return `${clock} · −${rel}`
 }
 
+/**
+ * Weiche: „Wolkenobergrenzen weltweit" (seit 2026-12-09) ist ein eigenes Gebilde — eine
+ * Kugel aus Kacheln von fünf Satelliten, ohne Zeitschleife — und hat deshalb eine eigene
+ * Ansicht (`CloudTopWorld`). Alle übrigen Produkte sind ein Bild über eine feste Fläche.
+ */
 export function SatellitePanel() {
   const [productId, setProductId] = useState(DEFAULT_SATELLITE_PRODUCT.id)
+  if (productId === WORLD_IR_ID) return <CloudTopWorld select={<ProductSelect value={productId} onChange={setProductId} />} />
+  return <RegionalSatellite productId={productId} setProductId={setProductId} />
+}
+
+/** Produktauswahl, nach Satellit gruppiert, dazu „Weltweit". */
+function ProductSelect({ value, onChange, title }: { value: string; onChange: (id: string) => void; title?: string }) {
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value)} title={title}>
+      {/* Nach Satellit gruppiert: bei fünfzehn Einträgen ist eine flache
+          Liste eine Liste, die man jedes Mal neu liest. Die Mission steht
+          damit in der Gruppenüberschrift und nicht mehr an jedem Eintrag. */}
+      {SATELLITE_GROUPS.map((g) => (
+        <optgroup key={g.mission} label={g.label}>
+          {g.items.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.label}
+              {p.dayOnly ? ' (Tag)' : ''}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+      <optgroup label="Weltweit (fünf Satelliten)">
+        <option value={WORLD_IR_ID}>Wolkenobergrenzen (Infrarot)</option>
+      </optgroup>
+    </select>
+  )
+}
+
+function RegionalSatellite({ productId, setProductId }: { productId: string; setProductId: (id: string) => void }) {
   const product = getSatelliteProduct(productId)
   const views = useMemo(() => viewsFor(product), [product])
   /** Himawari zeigt Südostasien — Karte, Ortsnamen und Bezugspunkt wechseln mit. */
@@ -807,25 +842,7 @@ export function SatellitePanel() {
     <div className="radar satellite">
       <div className="radar-bar">
         <span className="radar-title">Satellit</span>
-        <select
-          value={productId}
-          onChange={(e) => setProductId(e.target.value)}
-          title={product.note}
-        >
-          {/* Nach Satellit gruppiert: bei fünfzehn Einträgen ist eine flache
-              Liste eine Liste, die man jedes Mal neu liest. Die Mission steht
-              damit in der Gruppenüberschrift und nicht mehr an jedem Eintrag. */}
-          {SATELLITE_GROUPS.map((g) => (
-            <optgroup key={g.mission} label={g.label}>
-              {g.items.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                  {p.dayOnly ? ' (Tag)' : ''}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
+        <ProductSelect value={productId} onChange={setProductId} title={product.note} />
         <button
           type="button"
           className="radar-play"

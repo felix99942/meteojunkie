@@ -6266,6 +6266,31 @@ button:focus-visible {
   max-width: calc(100% - 12px);
 }
 
+.avwx-probe {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 2;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 9px;
+  background: rgba(16, 17, 19, 0.85);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.avwx-probe-cls {
+  padding: 0 5px;
+  border-left: 3px solid;
+}
+
+.cloudtop-times.avwx-layer-info {
+  padding-left: 0;
+}
+
 .avwx-layer-info {
   display: flex;
   flex-wrap: wrap;

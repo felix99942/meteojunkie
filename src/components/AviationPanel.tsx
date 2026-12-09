@@ -11,14 +11,19 @@
 // Daten: NOAA Aviation Weather Center über den eigenen Proxy (api/aviation.ts).
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { useMetarPoints, useSatTimes, useSigmets, useStationMetar, useStationTaf } from '../api/aviation'
+import { useMetarPoints, useSigmets, useStationMetar, useStationTaf } from '../api/aviation'
+import { useSatTimes } from '../api/worldSatellite'
 import { GEO_SATS } from '../config/aviationSatellite'
 import { setSatTimes } from '../render/aviationSatTiles'
 import { useQuery } from '@tanstack/react-query'
 import { loadGlobeMeta, setGlobeMeta } from '../api/globeData'
 import { getGlobeModel, GLOBE_VARIABLES, runMs, type GlobeVarId } from '../config/globe'
 import { globeTileUrl } from '../render/globeTiles'
-import { nearestStepIndex, WX_LAYERS } from '../config/aviationLayers'
+import { nearestStepIndex, WX_LAYERS, wxClass, wxReadout } from '../config/aviationLayers'
+import { loadGlobeField } from '../api/globeData'
+import { sampleField, sampleWind, type GlobeField } from '../config/globe'
+import type { ProbeResult } from './AviationGlobe'
+import type { WindSampler } from '../render/windBarbs'
 import {
   CATEGORY_COLORS,
   CATEGORY_TEXT,
@@ -171,6 +176,41 @@ export function AviationPanel() {
     : 0
   const fieldUrl = wx && ifsMeta.data && wxSteps.length ? globeTileUrl('ecmwf-ifs', ifsMeta.data.runId, wx, wxSteps[wxIdx]) : null
   const wxVar = wx ? GLOBE_VARIABLES.find((v) => v.id === wx) : undefined
+  // Werte am Zeiger und Windfiedern: dieselben Felder auf dem Hauptthread (die Kacheln
+  // rechnet der Worker-Pool). Wind: die Komponenten derselben Fläche zum selben Termin.
+  const wxRun = ifsMeta.data?.runId
+  const wxHour = wxSteps.length ? wxSteps[wxIdx] : undefined
+  const uvId = wx.startsWith('wind') ? (`uv${wx.slice(4)}` as GlobeVarId) : null
+  const [wxFields, setWxFields] = useState<{ key: string; f: GlobeField; uv: GlobeField | null } | null>(null)
+  const wxKey = wx && wxRun && wxHour != null ? `${wxRun}/${wx}/${wxHour}` : ''
+  useEffect(() => {
+    if (!wxKey || !wxRun || wxHour == null || !wx) return
+    let live = true
+    const hasUv = uvId && ifsMeta.data?.variables[uvId]?.steps.includes(wxHour)
+    Promise.all([
+      loadGlobeField('ecmwf-ifs', wxRun, wx, wxHour),
+      hasUv ? loadGlobeField('ecmwf-ifs', wxRun, uvId, wxHour) : Promise.resolve(null),
+    ])
+      .then(([f, uv]) => live && setWxFields({ key: wxKey, f, uv }))
+      .catch((err: unknown) => console.error('[avwx] Feld', err))
+    return () => {
+      live = false
+    }
+  }, [wxKey, wxRun, wx, wxHour, uvId, ifsMeta.data])
+  const fields = wxFields?.key === wxKey ? wxFields : null
+  const probe = useMemo(() => {
+    if (!fields || !wx) return null
+    return (lat: number, lon: number): ProbeResult | null => {
+      const v = sampleField(fields.f, lat, lon)
+      const uv = fields.uv ? sampleWind(fields.uv, lat, lon) : null
+      const text = wxReadout(wx, v, uv)
+      return text ? { text, cls: wxClass(wx, v) } : null
+    }
+  }, [fields, wx])
+  const windSampler = useMemo<WindSampler | null>(() => {
+    const uv = fields?.uv
+    return uv ? (lat, lon) => sampleWind(uv, lat, lon) : null
+  }, [fields])
   // Bezugszeit für Alter und Gültigkeit: der letzte Abruf, nicht jeder Render
   const now = points.dataUpdatedAt || Date.now()
 
@@ -244,6 +284,8 @@ export function AviationPanel() {
             satelliteKey={satKey}
             fieldUrl={fieldUrl}
             fieldMaxZoom={getGlobeModel('ecmwf-ifs').maxzoom}
+            probe={probe}
+            windSampler={windSampler}
           />
           <div className="avwx-layers">
             <label title="Infrarot 10,3–10,8 µm von fünf geostationären Satelliten: je Länge der nächste. Farben der NASA-Tabelle: grau = warm/tief, bunt ab etwa −30 °C = hohe, kalte Wolkenobergrenzen (Gewittertürme rot bis weiß).">

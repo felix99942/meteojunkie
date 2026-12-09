@@ -543,3 +543,16 @@
   liefert über hellen Wolken Werte > 1 — vor `uint8` klemmen, sonst läuft der Kanal über
   und es entstehen blaue und rote Flecken (sah zuerst nach Rayleigh-Fehlern aus, war es
   nicht). Lage gegen die Natural-Earth-Küsten geprüft (Europabild und Kachelmosaik).
+
+- **Wolkenobergrenzen weltweit** (seit 2026-12-09, auf Wunsch; `components/CloudTopWorld.tsx`):
+  eigener Eintrag in der Produktauswahl (Gruppe „Weltweit"), `SatellitePanel` ist dafür
+  eine Weiche — das Produkt ist kein Bild über eine feste Fläche, sondern eine Kugel aus
+  Kacheln von fünf Satelliten (GOES-West/East, MTG, Meteosat IODC, Himawari), dieselben
+  wie auf der Flugwetter-Kugel (Aufbau, Eichung, Pole: `docs/flugwetter.md`). Ohne
+  Zeitschleife: die Satelliten liefern zu verschiedenen Terminen, gezeigt wird je der
+  neueste (Termine in der Leiste). **Temperatur am Zeiger in °C** (`worldIrReadout`,
+  `api/worldSatellite.ts`) vom selben Satelliten, den das Bild dort zeigt: GOES/Himawari
+  über die NASA-Farbtabelle aus der PNG-Kachel (`gibsLayerReadout`, wie beim
+  Himawari-Produkt), MTG/IODC per GetFeatureInfo aus dem Rohwert über die lineare Eichung
+  (±3–5 K, an den Enden −73/+25 °C abgeschnitten → „≤"/„≥"). Auf 0,01° gerundet und
+  120 ms entprellt; über 72° Breite kein Wert.

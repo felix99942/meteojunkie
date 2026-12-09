@@ -39,6 +39,40 @@ export const GEO_SATS: GeoSat[] = [
  */
 export const MAX_SAT_DISTANCE = 80
 
+/**
+ * Polwärts AUSBLENDEN (seit 2026-12-09, gemeldet): über ~65° sieht jeder geostationäre
+ * Satellit die Erde nur noch streifend — grobe Blockpixel, Wolken stark versetzt, und
+ * jeder Satellit endet an einer anderen Breite. Auf der Kugel ergab das am Pol harte
+ * Keile zwischen den Satelliten und ein gezacktes schwarzes Loch. Von `SAT_FADE_START`
+ * bis `SAT_FADE_END` wird das Bild weich durchsichtig, darüber gibt es keinen Wert.
+ */
+export const SAT_FADE_START = 62
+export const SAT_FADE_END = 72
+
+/** Deckkraft des Satellitenbilds bei dieser Breite (1 … 0). */
+export function satLatWeight(lat: number): number {
+  const a = Math.abs(lat)
+  return a <= SAT_FADE_START ? 1 : a >= SAT_FADE_END ? 0 : (SAT_FADE_END - a) / (SAT_FADE_END - SAT_FADE_START)
+}
+
+/**
+ * Breite der ÜBERBLENDUNG an der Naht zweier Satelliten (Grad Länge): statt einer harten
+ * Kante wird über diese Breite gemischt — die Bilder zweier Satelliten unterscheiden
+ * sich im Blickwinkel, die Kante war sonst als Stufe zu sehen.
+ */
+export const SAT_BLEND_DEG = 6
+
+/** Gewicht des näheren Satelliten bei den Abständen d1 ≤ d2 (0,5 an der Naht, 1 ab BLEND/2 davor). */
+export function seamWeight(d1: number, d2: number): number {
+  return Math.max(0, Math.min(1, 0.5 + (d2 - d1) / SAT_BLEND_DEG))
+}
+
+/** Breite in der Mitte der Pixelzeile `py` einer Web-Mercator-Kachel. */
+export function tileRowLat(z: number, y: number, py: number, size = 256): number {
+  const n = Math.PI * (1 - (2 * (y * size + py + 0.5)) / (size * 2 ** z))
+  return (Math.atan(Math.sinh(n)) * 180) / Math.PI
+}
+
 /** Kleinster Abstand zweier Längen in Grad (über die Datumsgrenze hinweg). */
 export function lonDistance(a: number, b: number): number {
   const d = Math.abs(((a - b + 540) % 360) - 180)
@@ -151,48 +185,35 @@ export function parseEumetviewLatest(xml: string): string | null {
 }
 
 /**
- * GRAUWERT → TEMPERATUR der EUMETView-Infrarotbilder (MTG ir105, MSG IODC ir108),
- * damit sie in DIESELBE Farbtabelle wie GOES/Himawari bei GIBS umgefärbt werden
- * können — sonst stand Europa grau neben einem bunten Atlantik. EUMETView nennt die
- * Skala nicht; GEEICHT am 09.12.2026 20:40 UTC über dem Atlantik (4 Kacheln, Stufe 4,
- * 30–50° W, 0–40° N), wo MTG und GOES-East dasselbe Gebiet zum selben Termin sehen:
- * 48.563 Bildpunktpaare, GOES-Temperatur über die NASA-Farbtabelle zurückgelesen.
- * Je 16er-Grauband der MEDIAN (Mitte des Bands → °C). Die Streuung je Band (p10–p90
- * bis 30 K bei mittlerem Grau) ist überwiegend Blickwinkel: das Eichgebiet liegt für
- * BEIDE Satelliten weit am Rand ihrer Scheibe. Für die Einfärbung reicht der Median.
+ * GRAUWERT → TEMPERATUR der EUMETView-Infrarotbilder (MTG ir105, MSG IODC ir108).
+ * EUMETView nennt die Skala nicht, und GetFeatureInfo liefert nur den 8-bit-Rohwert
+ * (MTG `GRAY_INDEX` 1–255, kalt = klein; im Bild invertiert, Grau ≈ 255 − Rohwert. IODC
+ * schon als angezeigtes Grau, `RED_BAND`). Die Skala ist LINEAR — GEEICHT am 09.12.2026
+ * 20:40 UTC über dem Atlantik, wo MTG und GOES-East gleichzeitig hinsehen: 48.563
+ * Bildpunktpaare, GOES-Temperatur über die NASA-Farbtabelle zurückgelesen, Ausgleichsgerade
+ * T = 0,386 · Rohwert − 73,6 °C. Bestätigt durch EUMETViews eigenen Farbstil (`style_02`):
+ * er färbt ab Rohwert 112 ein, nach der Geraden −30,4 °C — die klassische Schwelle der
+ * Infrarot-Einfärbung. Gültig von −73 °C (Rohwert 1) bis +25 °C (255), was darüber oder
+ * darunter liegt, ist abgeschnitten. Streuung gegen GOES bis einige K (Blickwinkel, das
+ * Eichgebiet liegt für beide am Scheibenrand). IODC an sechs Punkten gegen MTG geprüft:
+ * gleiche Skala im warmen Bereich.
  */
-export const GREY_CALIBRATION: [number, number][] = [
-  [7.5, 26.1],
-  [23.5, 20.1],
-  [39.5, 12.2],
-  [55.5, 4.2],
-  [71.5, -1.4],
-  [87.5, -6.8],
-  [103.5, -11.3],
-  [119.5, -14.8],
-  [135.5, -27.4],
-  [151.5, -35.6],
-  [167.5, -42.6],
-  [183.5, -46.6],
-  [199.5, -54.6],
-  [215.5, -57.1],
-  // über dem Eichbereich linear fortgesetzt (−0,4 K je Grauwert, Steigung der Anpassung)
-  [255, -73],
-]
+export const EUMETVIEW_IR_SLOPE = 0.386
+export const EUMETVIEW_IR_OFFSET = -73.6
 
-/** Grauwert (0–255) → Temperatur in °C, linear zwischen den Eichpunkten. */
-export function greyToCelsius(g: number): number {
-  const c = GREY_CALIBRATION
-  if (g <= c[0][0]) return c[0][1]
-  for (let i = 1; i < c.length; i++) {
-    if (g <= c[i][0]) {
-      const [g0, t0] = c[i - 1]
-      const [g1, t1] = c[i]
-      return t0 + ((g - g0) / (g1 - g0)) * (t1 - t0)
-    }
-  }
-  return c[c.length - 1][1]
+/** Rohwert (1–255, kalt = klein) → °C. */
+export function rawToCelsius(raw: number): number {
+  return EUMETVIEW_IR_SLOPE * raw + EUMETVIEW_IR_OFFSET
 }
+
+/** ANGEZEIGTER Grauwert (0–255, kalt = hell) → °C. */
+export function greyToCelsius(grey: number): number {
+  return rawToCelsius(255 - grey)
+}
+
+/** Grenzen der EUMETView-Skala: wärmer bzw. kälter wird abgeschnitten. */
+export const EUMETVIEW_IR_MAX = rawToCelsius(255)
+export const EUMETVIEW_IR_MIN = rawToCelsius(1)
 
 /**
  * Nachschlagetabelle Grau → RGB in der NASA-Farbtabelle (`stops` aus
