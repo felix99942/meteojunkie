@@ -141,6 +141,13 @@ VARIABLES = {
     # Reihenfolge `SIGWX_HAZARDS`). Jeder Schritt des Tages bekommt DASSELBE Bild — der
     # Zeitschieber wählt so den Tag, ohne eigene Zeitlogik im Browser.
     'sigwx': {'lo': 0.0, 'step': 1.0, 'unit': '', 'encoding': 'sigwx'},
+    # Flugwetter (seit 2026-12-09, nur IFS 0,25°, `aviation_fields.py`): Clear-Air-Turbulenz
+    # nach Ellrod (TI1 in 1e-7 s⁻², FL300–FL390), Vereisungspotential (0–100, FL050–FL180)
+    # und Gewitter = MU-CAPE dort, wo es auch regnet (≥ 0,3 mm/h); die Nullgradgrenze
+    # rechnet derselbe Schritt und legt sie als `hzerocl` ab
+    'cat': {'lo': 0.0, 'step': 0.25, 'unit': '1e-7/s²'},
+    'icing': {'lo': 0.0, 'step': 5.0, 'unit': '%'},
+    'cb': {'lo': 0.0, 'step': 25.0, 'unit': 'J/kg'},
 }
 
 # Gefahren in Bit-Reihenfolge (3 Bit je Gefahr, Gefahr i in Bit 3i…3i+2) — dieselbe
@@ -202,6 +209,7 @@ NEEDS = {
     'precipphase': ('tp', 'sf', 'snowlmt'),
     'ptype': ('ptype',),
     'sigwx': ('t2m', 'tp', 'sf', 'cape', 'ptype'),
+    'cat': ('cat',), 'icing': ('icing',), 'cb': ('cape_avn', 'tp'),
 }
 for _p in LEVELS:
     NEEDS.setdefault(f't{_p}', (f't{_p}',))
@@ -209,7 +217,7 @@ for _p in LEVELS:
 # Größen, die nicht jedes Modell hat — ihr Fehlen ist kein Fehler
 OPTIONAL = {
     'gust', 'precip', 'precipsum', 'clouds', 'swh', 'pp1d', 'sst', 'hzerocl', 'newsnow',
-    'thetae', 'thetae850', 'precipphase', 'ptype', 'sigwx',
+    'thetae', 'thetae850', 'precipphase', 'ptype', 'sigwx', 'cat', 'icing', 'cb',
     # Druckflächen: nicht jedes Modell führt jede (850-hPa-Temperatur und 300-hPa-Wind
     # haben alle und bleiben Pflicht)
     *(v for p in LEVELS for v in (f't{p}', f'wind{p}', f'uv{p}') if v not in ('t850', 'wind300', 'uv300')),
@@ -471,6 +479,16 @@ def derive(var: str, f: dict, prev_tp, step: int, prev_step: int | None):
         return np.maximum(0.0, f['hsnow']) * 100.0
     if var == 'hzerocl':
         return f['hzerocl']
+    if var == 'cat':
+        # unter 1 (Skala ab 2) auf 0: das Grundrauschen kostete Bildgröße
+        return np.where(f['cat'] < 1.0, 0.0, f['cat'])
+    if var == 'icing':
+        return np.where(f['icing'] < 10.0, 0.0, f['icing'])
+    if var == 'cb':
+        if prev_tp is None or prev_step is None:
+            return None
+        rate = (f['tp'] - prev_tp) / (step - prev_step)
+        return np.where((rate >= 0.3) & (f['cape_avn'] >= 100.0), f['cape_avn'], 0.0)
     if var == 'ptype':
         # bei +0 gibt es kein Intervall, `pt` fehlt überall — kein Bild
         pt = f['ptype']

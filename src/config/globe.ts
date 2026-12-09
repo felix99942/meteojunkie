@@ -30,6 +30,7 @@ export type GlobeVarId =
   | 'swh' | 'pp1d' | 'sst'
   | 'precipsum' | 'cape' | 'td2m' | 'rh700' | 'tcwv' | 'snow' | 'hzerocl' | 'newsnow' | 'thetae' | 'precipphase'
   | 'ptype' | 'sigwx'
+  | 'cat' | 'icing' | 'cb'
 
 /**
  * Druckflächen für Temperatur und Wind (seit 2026-11-15, auf Wunsch die
@@ -57,6 +58,7 @@ export const GLOBE_GROUPS = [
   'Niederschlag & Feuchte',
   'Wind',
   'Wolken & Gewitter',
+  'Luftfahrt',
   'Meer',
 ] as const
 export type GlobeGroup = (typeof GLOBE_GROUPS)[number]
@@ -584,6 +586,41 @@ const UPPER_TEMP: ColorScale = {
   stops: bands(-84, 1, alternateShade(saturate(lerpRamp(TEMP_FINE_ANCHORS.slice(0, 22), 65), TEMP_VIVID), TEMP_SHADE)),
 }
 
+/**
+ * Clear-Air-Turbulenz, Ellrod-Index TI1 (1e-7 s⁻²). Ellrods Schwellen (4/8/12 für leicht/
+ * mäßig/schwer) gelten für grobe Gitter; auf 0,25° liegen die Werte höher (gemessen am
+ * 12-UTC-Lauf vom 09.12.2026: Median 2, 9 % der Erde ≥ 8, 1 % ≥ 20). Deshalb ab 6
+ * eingefärbt, gelb → orange → rot → violett. NICHT gegen Pilotenmeldungen geeicht.
+ */
+const CAT_SCALE: ColorScale = {
+  kind: 'stepped',
+  stops: [
+    { value: 6, color: '#f2e15a' },
+    { value: 9, color: '#f4b23e' },
+    { value: 12, color: '#ee7a2e' },
+    { value: 16, color: '#dc3a2c' },
+    { value: 20, color: '#b01e5c' },
+    { value: 28, color: '#8a2a9e' },
+  ],
+}
+
+/**
+ * Vereisungspotential 0–100: ab 30 eingefärbt, hell- → tiefblau. Bewusst OHNE Signalfarbe am
+ * oberen Ende: in jeder Wolke bei −2 … −12 °C steht der Index auf 100, im Winter also über
+ * halben Kontinenten (12-UTC-Lauf 09.12.2026: 30 % der Erde ≥ 50) — violett schrie das
+ * ganze Osteuropa an.
+ */
+const ICING_SCALE: ColorScale = {
+  kind: 'stepped',
+  stops: [
+    { value: 30, color: '#cde8f5' },
+    { value: 50, color: '#94cbe9' },
+    { value: 70, color: '#5aa3dc' },
+    { value: 85, color: '#3672c4' },
+    { value: 95, color: '#2a4ea6' },
+  ],
+}
+
 /** Ungefähre Höhe der Druckflächen in der Standardatmosphäre, für die Erklärungen. */
 const LEVEL_HEIGHT: Record<PressureLevel, string> = {
   1000: '~100 m', 950: '~500 m', 925: '~750 m', 850: '~1500 m', 700: '~3000 m',
@@ -683,6 +720,43 @@ const WIND_LEVEL_VARS: GlobeVariable[] = PRESSURE_LEVELS.map((p) => ({
   legendEvery: p <= 500 ? 2 : 3,
 }))
 
+/**
+ * Flugwetter-Größen (seit 2026-12-09, nur IFS 0,25°, `scripts/aviation_fields.py`) — eine
+ * DIAGNOSE aus den Druckflächen, keine amtliche Vorhersage (WAFS-Gitter sind nicht frei).
+ */
+const AVIATION_VARS: GlobeVariable[] = [
+  {
+    id: 'cat',
+    group: 'Luftfahrt',
+    label: 'Turbulenz CAT FL300–390 (nur IFS)',
+    title:
+      'Clear-Air-Turbulenz nach Ellrod (TI1, 1e-7 s⁻²): vertikale Windscherung mal Deformation plus Konvergenz, größter Wert der Schichten 300/250 und 250/200 hPa. Ein Hinweis auf Scherzonen am Strahlstrom, KEINE geeichte Turbulenzvorhersage. Unter 6 nicht eingefärbt.',
+    scale: CAT_SCALE,
+    decimals: 0,
+    legendEvery: 1,
+  },
+  {
+    id: 'icing',
+    group: 'Luftfahrt',
+    label: 'Vereisung FL050–180 (nur IFS)',
+    title:
+      'Vereisungspotential 0–100 aus Temperatur und relativer Feuchte auf 850/700/600/500 hPa, größter Wert: voll bei −2 bis −12 °C und ≥ 95 % rF, 0 bei 0 °C, unter −20 °C oder unter 65 % rF. Feuchte als Wolkenanzeiger, kein Flüssigwassergehalt — eine Diagnose, keine Vereisungsvorhersage. Unter 30 nicht eingefärbt.',
+    scale: ICING_SCALE,
+    decimals: 0,
+    legendEvery: 1,
+  },
+  {
+    id: 'cb',
+    group: 'Luftfahrt',
+    label: 'Gewitter / CB (nur IFS)',
+    title:
+      'MU-CAPE (J/kg) nur dort, wo es im Zeitschritt auch regnet (≥ 0,3 mm/h) — Labilität, die tatsächlich in Konvektion umgesetzt wird; Anzeiger für Cumulonimben. Unter 100 J/kg nicht eingefärbt.',
+    scale: CAPE,
+    decimals: 0,
+    legendEvery: 2,
+  },
+]
+
 export const GLOBE_VARIABLES: GlobeVariable[] = [
   {
     id: 't2m',
@@ -755,6 +829,7 @@ export const GLOBE_VARIABLES: GlobeVariable[] = [
     legendEvery: 2,
   },
   ...WIND_LEVEL_VARS,
+  ...AVIATION_VARS,
   {
     id: 'tcc',
     group: 'Wolken & Gewitter',
@@ -787,9 +862,9 @@ export const GLOBE_VARIABLES: GlobeVariable[] = [
   {
     id: 'hzerocl',
     group: 'Temperatur & Luftmasse',
-    label: 'Nullgradgrenze (ICON, Varda)',
+    label: 'Nullgradgrenze',
     title:
-      'Höhe der 0-°C-Fläche in Metern über NN, bei Varda aus den Druckflächen gerechnet. Keine Schneefallgrenze — die liegt bei Niederschlag meist einige hundert Meter tiefer. ECMWF Open Data führt die Größe nicht.',
+      'Höhe der 0-°C-Fläche in Metern über NN; bei Varda und IFS aus den Druckflächen gerechnet (IFS: oberste Nulldurchquerung, 0 m = Frost bis zum Boden — ECMWF Open Data führt die Größe nicht). Keine Schneefallgrenze — die liegt bei Niederschlag meist einige hundert Meter tiefer.',
     scale: HZEROCL,
     decimals: 0,
     legendEvery: 4,

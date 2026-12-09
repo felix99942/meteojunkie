@@ -1116,3 +1116,24 @@ im Browser statt eigener `wind{p}`-Dateien (−~20 %, 8-bit-Genauigkeit vorher
 prüfen), seltenere Läufe (ICON-D2/AROME 6 h, ICON-EU 00/12, Varda 2×), oder
 mehrere Schritte je Datei bündeln (−75…−90 %, Umbau Ingest + Kartenlader).
 **Entscheidung des Users: vorerst so lassen** — die Mehrkosten sind gering.
+
+### Flugwetter-Größen aus IFS 0,25° (2026-12-09)
+
+Für die Flugwetter-Kugel (`docs/flugwetter.md`) rechnet `scripts/ecmwf-ingest.py` aus den
+Druckflächen vier Größen dazu (`aviation()` → `scripts/aviation_fields.py`, Tests in
+`scripts/test_aviation_fields.py`, laufen mit dem Python, das numpy hat, z. B. dem
+Varda-venv): **`cat`** (Clear-Air-Turbulenz nach Ellrod, 300/250/200 hPa), **`icing`**
+(Vereisungspotential 850/700/600/500 hPa), **`cb`** (MU-CAPE nur, wo es auch regnet,
+≥ 0,3 mm/h) und **`hzerocl`** für IFS (Nullgradgrenze, oberste Nulldurchquerung; die
+Höhen der Flächen hypsometrisch und zwischen gh1000/500/300 gestreckt). Gegen ICON und
+GFS (Open-Meteo `freezing_level_height`) auf 50–150 m gleich (6 Orte, 09.12. 15 UTC).
+Neue Eingänge nur drei kleine Felder je Schritt (`t600`, `r600`, `r500`,
+`AVIATION_FIELDS`). **Nur 0,25°** — die 0,1°-Ausschnitte und die anderen Modelle
+bekommen nichts davon (`cb` hängt dafür an einem eigenen Eingang `cape_avn`, sonst
+rechnete jedes Modell mit CAPE und Niederschlag die Größe mit). Die vier stehen in der
+neuen Gruppe „Luftfahrt" (Nullgradgrenze weiter unter Temperatur) und sind damit auch in
+den Modellkarten wählbar. **Kosten: ~85 Dateien × 4 Größen × 2 Läufe ≈ 680
+R2-Schreibvorgänge am Tag, ~20.000 im Monat** (~1 % des Bestands), 150–370 KB je Bild.
+Der Ellrod-Index liegt auf 0,25° höher als Ellrods Schwellen (4/8/12) für grobe Gitter
+(gemessen: Median 2, 9 % der Erde ≥ 8, 1 % ≥ 20) — die Skala beginnt deshalb bei 6 und
+ist NICHT gegen Pilotenmeldungen geeicht.

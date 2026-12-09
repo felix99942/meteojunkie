@@ -8,7 +8,12 @@ import { useEffect, useRef } from 'react'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import type { Feature, FeatureCollection } from 'geojson'
-import { EMPTY_FC, loadBasemap, MODEL_MAP_STYLE } from '../render/basemap'
+import { EMPTY_FC, loadBasemap, MODEL_MAP_STYLE, OVERLAY_INSERT_BEFORE } from '../render/basemap'
+import { SAT_MAX_ZOOM } from '../config/aviationSatellite'
+import { avsatTemplate, registerAvsatProtocol } from '../render/aviationSatTiles'
+import { registerGlobeProtocol } from '../render/globeProtocol'
+import { GLOBE_TILE_SIZE } from '../render/globeTiles'
+import { globeFieldSource } from '../api/globeData'
 import {
   CATEGORY_COLORS,
   NO_CATEGORY_COLOR,
@@ -67,7 +72,21 @@ export function AviationGlobe({
   selectedId,
   onSelect,
   focus,
+  satelliteKey,
+  fieldUrl,
+  fieldMaxZoom,
 }: {
+  /**
+   * Kachelvorlage einer Modellgröße (`globeTileUrl`, gerechnet von der Kachel-Pipeline der
+   * Modellkarten) oder null. Liegt ÜBER dem Satellitenbild und unter Küsten und Meldungen.
+   */
+  fieldUrl: string | null
+  fieldMaxZoom: number
+  /**
+   * Infrarotbild ein (Kennung der aktuellen Termine, wechselt mit ihnen) oder aus (null).
+   * Liegt UNTER Küsten, Grenzen, SIGMET und Stationen.
+   */
+  satelliteKey: string | null
   points: MetarPoint[]
   sigmets: Sigmet[]
   selectedId: string | null
@@ -89,6 +108,8 @@ export function AviationGlobe({
   useEffect(() => {
     const el = containerRef.current
     if (!el) return
+    registerAvsatProtocol()
+    registerGlobeProtocol(globeFieldSource)
     const map = new maplibregl.Map({
       container: el,
       style: { ...MODEL_MAP_STYLE, projection: { type: 'globe' }, sky: SKY },
@@ -210,6 +231,48 @@ export function AviationGlobe({
     if (readyRef.current) apply()
     else map.once('avwx:ready', apply)
   }, [selectedId, points])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map) return
+    const apply = () => {
+      if (map.getLayer('avsat')) map.removeLayer('avsat')
+      if (map.getSource('avsat')) map.removeSource('avsat')
+      if (!satelliteKey) return
+      map.addSource('avsat', { type: 'raster', tiles: [avsatTemplate(satelliteKey)], tileSize: 256, maxzoom: SAT_MAX_ZOOM })
+      map.addLayer(
+        { id: 'avsat', type: 'raster', source: 'avsat', paint: { 'raster-opacity': 0.9, 'raster-fade-duration': 0 } },
+        map.getLayer('avfield') ? 'avfield' : OVERLAY_INSERT_BEFORE,
+      )
+    }
+    if (readyRef.current) apply()
+    else map.once('avwx:ready', apply)
+  }, [satelliteKey])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map) return
+    const apply = () => {
+      const src = map.getSource('avfield') as maplibregl.RasterTileSource | undefined
+      if (!fieldUrl) {
+        if (map.getLayer('avfield')) map.removeLayer('avfield')
+        if (src) map.removeSource('avfield')
+        return
+      }
+      // Zeitschritt oder Größe gewechselt: nur die Vorlage tauschen, die Ebene bleibt
+      if (src) {
+        src.setTiles([fieldUrl])
+        return
+      }
+      map.addSource('avfield', { type: 'raster', tiles: [fieldUrl], tileSize: GLOBE_TILE_SIZE, maxzoom: fieldMaxZoom })
+      map.addLayer(
+        { id: 'avfield', type: 'raster', source: 'avfield', paint: { 'raster-opacity': 0.85, 'raster-fade-duration': 0 } },
+        OVERLAY_INSERT_BEFORE,
+      )
+    }
+    if (readyRef.current) apply()
+    else map.once('avwx:ready', apply)
+  }, [fieldUrl, fieldMaxZoom])
 
   useEffect(() => {
     const map = mapRef.current

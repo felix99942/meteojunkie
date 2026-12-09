@@ -183,6 +183,16 @@ for _lev in PL_LEVELS:
     for _par in ('t', 'u', 'v'):
         FIELDS.setdefault((_par, _lev), f'{_par}{_lev}')
 
+# Zusätzlich NUR für IFS 0,25° (global): Eingänge der Flugwetter-Größen (`aviation_fields.py`)
+# — Vereisung braucht die Feuchte auch auf 600 und 500 hPa, die Nullgradgrenze die Temperatur
+# auf 600 hPa. Drei kleine Felder mehr je Schritt; die 0,1°-Ausschnitte bekommen sie nicht
+# (R2-Schreibvorgänge, und die Größen werden nur auf der Flugwetter-Kugel gebraucht).
+AVIATION_FIELDS = {
+    ('t', '600'): 't600',
+    ('r', '600'): 'rh600',
+    ('r', '500'): 'rh500',
+}
+
 # Wellenmodell (WAM): eigener Strom `wave` im selben Verzeichnis, gleiches
 # 0,25°-Gitter, gleiche Schritte (gemessen 2026-10-08, +0 bis +360 h); über
 # Land kein Wert (36 % der Punkte). Je Feld ~0,8–1 MB Abruf.
@@ -236,7 +246,8 @@ def fetch_step(run: datetime, step: int, pool: ThreadPoolExecutor) -> dict:
     import numpy as np
 
     futures = {}
-    for stream, fields in (('oper', FIELDS), ('wave', WAVE_FIELDS)):
+    oper = {**FIELDS, **AVIATION_FIELDS} if R.tag == '0p25' else FIELDS
+    for stream, fields in (('oper', oper), ('wave', WAVE_FIELDS)):
         for url in step_files(run, step, stream):
             try:
                 index = [json.loads(line) for line in fetch(url + '.index').decode().splitlines() if line.strip()]
@@ -273,6 +284,8 @@ def fetch_step(run: datetime, step: int, pool: ThreadPoolExecutor) -> dict:
             out[name] = vals.astype(np.float32)
         if name == 'gust':
             out['gust_hours'] = hours
+    if R.tag == '0p25':
+        aviation(out)
     # Schneehöhe: Open Data führt nur das WASSERÄQUIVALENT `sd` (m) und die
     # Dichte `rsn` (kg/m³); Höhe = sd · 1000 / rsn. Ohne Schnee ist sd = 0,
     # die Dichte dort ein Vorgabewert — das Ergebnis bleibt 0.
@@ -281,6 +294,31 @@ def fetch_step(run: datetime, step: int, pool: ThreadPoolExecutor) -> dict:
         with np.errstate(divide='ignore', invalid='ignore'):
             out['hsnow'] = np.where((sd > 0) & (rsn > 0), sd * 1000.0 / rsn, 0.0).astype(np.float32)
     return out
+
+
+def aviation(out: dict) -> None:
+    """Flugwetter-Größen aus den Druckflächen (`aviation_fields.py`), in `out` ergänzt.
+    Fehlt ein Eingang, fehlt nur die betroffene Größe."""
+    from aviation_fields import ellrod, freezing_level, icing_index, level_heights
+
+    grid = out.get('_grid')
+    has = lambda *k: grid is not None and all(x in out for x in k)  # noqa: E731
+    if has('u300', 'v300', 't300', 'u250', 'v250', 't250', 'u200', 'v200', 't200'):
+        out['cat'] = ellrod([(p, out[f'u{p}'], out[f'v{p}'], out[f't{p}']) for p in (300, 250, 200)], grid)
+    icing = [(out[f't{p}'], out[f'rh{p}']) for p in (850, 700, 600, 500) if has(f't{p}', f'rh{p}')]
+    if len(icing) == 4:
+        out['icing'] = icing_index(icing)
+    plev = (1000, 925, 850, 700, 600, 500, 300)
+    if has(*(f't{p}' for p in plev), 'gh1000', 'gh500', 'gh300'):
+        temps = [(float(p), out[f't{p}']) for p in plev]
+        z = level_heights(temps, {1000.0: out['gh1000'], 500.0: out['gh500'], 300.0: out['gh300']})
+        out['hzerocl'] = freezing_level(temps, z)
+    if 'cape' in out:
+        # eigener Name: `cb` gibt es nur für IFS 0,25° (sonst rechnete jedes Modell mit CAPE
+        # und Niederschlag die Größe mit, und jedes kostete R2-Schreibvorgänge)
+        out['cape_avn'] = out['cape']
+    for k in ('t600', 'rh600', 'rh500'):
+        out.pop(k, None)
 
 
 def main() -> None:

@@ -11,7 +11,14 @@
 // Daten: NOAA Aviation Weather Center über den eigenen Proxy (api/aviation.ts).
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { useMetarPoints, useSigmets, useStationMetar, useStationTaf } from '../api/aviation'
+import { useMetarPoints, useSatTimes, useSigmets, useStationMetar, useStationTaf } from '../api/aviation'
+import { GEO_SATS } from '../config/aviationSatellite'
+import { setSatTimes } from '../render/aviationSatTiles'
+import { useQuery } from '@tanstack/react-query'
+import { loadGlobeMeta, setGlobeMeta } from '../api/globeData'
+import { getGlobeModel, GLOBE_VARIABLES, runMs, type GlobeVarId } from '../config/globe'
+import { globeTileUrl } from '../render/globeTiles'
+import { nearestStepIndex, WX_LAYERS } from '../config/aviationLayers'
 import {
   CATEGORY_COLORS,
   CATEGORY_TEXT,
@@ -134,6 +141,36 @@ export function AviationPanel() {
   // Klartext offen/zu bleibt beim Wechsel des Platzes erhalten
   const [metarOpen, setMetarOpen] = useState(false)
   const [tafOpen, setTafOpen] = useState(false)
+  // Kartenebenen
+  const [showSat, setShowSat] = useState(true)
+  const satTimes = useSatTimes(showSat)
+  const satKey = useMemo(() => {
+    if (!showSat || !satTimes.data) return null
+    // Termine vor dem Kachelabruf hinterlegen — die Kennung in der Adresse lässt MapLibre neu laden
+    setSatTimes(satTimes.data)
+    return GEO_SATS.map((s) => satTimes.data[s.id] ?? '-').join('|')
+  }, [showSat, satTimes.data])
+  // Wetterkarte aus ECMWF IFS (Kachel-Pipeline der Modellkarten)
+  const [wx, setWx] = useState<GlobeVarId | ''>('')
+  const [wxStep, setWxStep] = useState<number | null>(null) // null = Termin nächst jetzt
+  const ifsMeta = useQuery({
+    queryKey: ['avwx', 'ifs-meta'],
+    enabled: wx !== '',
+    queryFn: async () => {
+      const m = await loadGlobeMeta('ecmwf-ifs')
+      // vor dem ersten Kachelabruf: das Kachelprotokoll liest Raster und Kodierung von dort
+      setGlobeMeta(m)
+      return m
+    },
+    staleTime: 5 * 60_000,
+    refetchInterval: 15 * 60_000,
+  })
+  const wxSteps = (wx && ifsMeta.data?.variables[wx]?.steps) || []
+  const wxIdx = ifsMeta.data
+    ? Math.min(wxStep ?? nearestStepIndex(wxSteps, runMs(ifsMeta.data), Date.now()), Math.max(0, wxSteps.length - 1))
+    : 0
+  const fieldUrl = wx && ifsMeta.data && wxSteps.length ? globeTileUrl('ecmwf-ifs', ifsMeta.data.runId, wx, wxSteps[wxIdx]) : null
+  const wxVar = wx ? GLOBE_VARIABLES.find((v) => v.id === wx) : undefined
   // Bezugszeit für Alter und Gültigkeit: der letzte Abruf, nicht jeder Render
   const now = points.dataUpdatedAt || Date.now()
 
@@ -198,7 +235,80 @@ export function AviationPanel() {
       {error && <div className="avwx-error">Flugwetter nicht abrufbar: {String((error as Error).message ?? error)}</div>}
       <div className="avwx-body">
         <div className="avwx-map">
-          <AviationGlobe points={all} sigmets={activeSigmets} selectedId={selected} onSelect={(id) => choose(id, false)} focus={focus} />
+          <AviationGlobe
+            points={all}
+            sigmets={activeSigmets}
+            selectedId={selected}
+            onSelect={(id) => choose(id, false)}
+            focus={focus}
+            satelliteKey={satKey}
+            fieldUrl={fieldUrl}
+            fieldMaxZoom={getGlobeModel('ecmwf-ifs').maxzoom}
+          />
+          <div className="avwx-layers">
+            <label title="Infrarot 10,3–10,8 µm von fünf geostationären Satelliten: je Länge der nächste. Farben der NASA-Tabelle: grau = warm/tief, bunt ab etwa −30 °C = hohe, kalte Wolkenobergrenzen (Gewittertürme rot bis weiß).">
+              <input type="checkbox" checked={showSat} onChange={(e) => setShowSat(e.target.checked)} /> Satellit Infrarot
+            </label>
+            <label title="Aus ECMWF IFS 0,25° gerechnet — Diagnose aus dem Modell, keine amtliche Vorhersage (WAFS-Karten sind nicht frei verfügbar)">
+              <select
+                value={wx}
+                onChange={(e) => {
+                  setWx(e.target.value as GlobeVarId | '')
+                  setWxStep(null)
+                }}
+              >
+                <option value="">Wetterkarte: aus</option>
+                {WX_LAYERS.map((l) => (
+                  <option key={l.varId} value={l.varId}>
+                    {l.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {wx && ifsMeta.data && wxSteps.length > 0 && (
+              <div className="avwx-wx-time">
+                <input
+                  type="range"
+                  min={0}
+                  max={wxSteps.length - 1}
+                  value={wxIdx}
+                  onChange={(e) => setWxStep(Number(e.target.value))}
+                  aria-label="Termin der Wetterkarte"
+                />
+                <span>
+                  {formatUtc((runMs(ifsMeta.data) + wxSteps[wxIdx] * 3_600_000) / 1000)} · +{wxSteps[wxIdx]} h
+                </span>
+                <span className="avwx-layer-info">ECMWF IFS, Lauf {formatUtc(runMs(ifsMeta.data) / 1000)}</span>
+              </div>
+            )}
+            {wx && ifsMeta.isError && <span className="avwx-layer-info">Modelldaten nicht erreichbar</span>}
+            {wx && ifsMeta.data && !wxSteps.length && <span className="avwx-layer-info">Im aktuellen Lauf nicht vorhanden</span>}
+            {showSat && satTimes.data && (
+              <div className="avwx-layer-info">
+                {GEO_SATS.map((s) => (
+                  <span key={s.id} className={satTimes.data[s.id] ? undefined : 'is-old'}>
+                    {s.label} {satTimes.data[s.id] ? formatUtc(Date.parse(satTimes.data[s.id] as string) / 1000, false) : 'fehlt'}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+          {wxVar && fieldUrl && (
+            <div className="radar-legend avwx-wx-legend" title={wxVar.title}>
+              <span className="radar-legend-cap">
+                {WX_LAYERS.find((l) => l.varId === wxVar.id)?.label ?? wxVar.label}
+                {ifsMeta.data?.variables[wxVar.id]?.unit ? ` (${ifsMeta.data.variables[wxVar.id]?.unit})` : ''}
+              </span>
+              <div className="radar-legend-scale">
+                {wxVar.scale.stops.map((s, i) => (
+                  <span key={i} className="radar-legend-step">
+                    <i style={{ background: s.color }} />
+                    <em>{i % wxVar.legendEvery === 0 ? s.value : ''}</em>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
         <aside className="avwx-side">
           <form className="avwx-search" onSubmit={onSearch}>
@@ -295,7 +405,15 @@ export function AviationPanel() {
           <a href="https://aviationweather.gov/data/api/" target="_blank" rel="noreferrer">
             NOAA Aviation Weather Center
           </a>{' '}
-          (gemeinfrei), weitergereicht über den Server dieser Seite. Karte: Natural Earth.
+          (gemeinfrei), weitergereicht über den Server dieser Seite. Satellit: NOAA GOES und JMA Himawari über{' '}
+          <a href="https://earthdata.nasa.gov/gibs" target="_blank" rel="noreferrer">
+            NASA GIBS
+          </a>
+          , Meteosat ©{' '}
+          <a href="https://view.eumetsat.int" target="_blank" rel="noreferrer">
+            EUMETSAT
+          </a>
+          . Karte: Natural Earth.
         </span>
       </div>
     </div>

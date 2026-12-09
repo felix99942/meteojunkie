@@ -74,6 +74,42 @@
   HZEROCL, HBAS_SC/HTOP_DC, ECHOTOP, CLCL/M/H, TKE, WW, LPI und die Druckflächen
   (T, U, V, W, QC, QI, RELHUM) — Wolkenuntergrenze, Nullgradgrenze, Vereisung und
   Turbulenz je Flugfläche lassen sich daraus rechnen. Jedes neue Feld kostet aber
-  R2-Schreibvorgänge je Lauf, vorher rechnen.
+  R2-Schreibvorgänge je Lauf, vorher rechnen. (Umgesetzt ist bisher die globale Fassung
+  aus IFS, siehe „Wetterkarten aus ECMWF".)
+
+- **Infrarot-Satellitenbild weltweit** (seit 2026-12-09, `config/aviationSatellite.ts`,
+  `render/aviationSatTiles.ts`, Tests): eigenes Kachelprotokoll `avsat://` setzt je
+  Kachel FÜNF geostationäre Satelliten zusammen — GOES-West, GOES-East, Himawari über
+  NASA GIBS (WMTS, Kanal 13, bis Stufe 6), MTG (0°) und Meteosat IODC (45,5° O) über
+  EUMETView (WMS `mtg_fd:ir105_hrfi`, `msg_iodc:ir108`). Alle CORS offen, ohne
+  Schlüssel, transparent außerhalb der Erdscheibe. **Je Bildspalte gewinnt der
+  Satellit, dessen Länge am nächsten liegt** (Abstand hängt nur von der Länge ab,
+  Reichweite 80°), fehlt dort sein Bild, springt der nächste ein. Einfach
+  übereinandergelegt sah man stattdessen die verzerrten Scheibenränder.
+  Termine: GIBS über DescribeDomains der letzten zwei Tage, die 2 jüngsten gemeldeten
+  weglassen (sind oft noch nicht fertig), gemeldete Lücken überspringen; EUMETView
+  über das `default` des layer-eigenen Capabilities. Alle 10 min neu. **Keine
+  R2-Schreibvorgänge**, die Kacheln kommen direkt von NASA/EUMETSAT.
+  **Einheitliche Farbe**: EUMETView liefert NUR Graustufen, GIBS die NASA-Farbtabelle
+  (`Clean_Longwave_Infrared_Window_Band`). Europa stand grau neben einem bunten
+  Atlantik. Die Graustufen werden deshalb über `GREY_CALIBRATION` in Temperatur und
+  dann in die NASA-Farbe übersetzt. Die Skala nennt EUMETView nicht — GEEICHT am
+  09.12.2026 20:40 UTC über dem Atlantik, wo MTG und GOES-East gleichzeitig hinsehen
+  (48.563 Pixelpaare, GOES-Temperatur über die Farbtabelle zurückgelesen, Median je
+  16er-Grauband: Grau 7 ≈ +26 °C, 135 ≈ −27 °C, 215 ≈ −57 °C). Streuung je Band bis
+  30 K, überwiegend Blickwinkel (Eichgebiet liegt für beide am Scheibenrand) — für die
+  Einfärbung reicht der Median, als Messwert taugt es NICHT. IODC ist mit derselben
+  Tabelle eingefärbt, nicht eigens geeicht. Über ~70° Breite gibt es kein Bild.
+
+- **Wetterkarten aus ECMWF** (seit 2026-12-09, `config/aviationLayers.ts`): Auswahl im
+  Ebenenkasten — Turbulenz CAT FL300–390, Vereisung FL050–180, Gewitter/CB,
+  Nullgradgrenze und Wind auf FL100/180/300/340/390 (700/500/300/250/200 hPa). Die
+  Felder rechnet der IFS-Ingest (Einzelheiten und R2-Kosten in `docs/modellkarten.md`,
+  „Flugwetter-Größen"), eingefärbt mit DERSELBEN Kachel-Pipeline wie die Modellkarten
+  (`registerGlobeProtocol(globeFieldSource)`, `globeTileUrl`). Die Ebene liegt über dem
+  Satellitenbild und unter Küsten, SIGMET und Stationen. Zeitleiste über die Schritte
+  der Größe, Vorgabe ist der Termin, der JETZT am nächsten liegt; beim Wechsel der Größe
+  springt sie dorthin zurück. Alles Diagnosen aus einem Modell, kein Ersatz für WAFS
+  (nicht frei) — der Tooltip sagt das.
 
 - **Pflichthinweis** in der Kopfzeile: keine amtliche Flugwetterberatung.
