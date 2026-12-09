@@ -40,4 +40,13 @@ export const POINT_FORECASTS_ENABLED =
  *
  * Wiedereinschalten: `VITE_ENABLE_THAILAND` aus `npm run build:web` entfernen.
  */
+/**
+ * AVIATION_NAV_ENABLED: der Knopf „Flugwetter" in Navigation und Startseite gibt es
+ * vorerst nur LOKAL (auf Wunsch, 2026-12-09). Veröffentlicht ist der Bereich
+ * trotzdem — über den Link `/flugwetter` (worker/index.ts, `viewFromPath`).
+ *
+ * Freischalten: `VITE_ENABLE_AVIATION_NAV` aus `npm run build:web` entfernen.
+ */
+export const AVIATION_NAV_ENABLED = import.meta.env.VITE_ENABLE_AVIATION_NAV !== 'false'
+
 export const THAILAND_ENABLED = import.meta.env.VITE_ENABLE_THAILAND !== 'false'

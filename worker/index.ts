@@ -15,6 +15,7 @@
 // das Projekt bekommt keine zweite Typwelt neben DOM/Node.
 
 import { authGate, type AuthEnv } from './auth'
+import { aviationProxy, AVWX_PREFIX } from './aviation'
 import { triggerDeploy, type DispatchEnv } from './deployTrigger'
 import { updateFlashes, type EumetsatCreds } from './flashes'
 import { updateNews } from './news'
@@ -77,6 +78,13 @@ export default {
     if (denied) return denied
     const url = new URL(req.url)
     const key = decodeURIComponent(url.pathname.slice(1))
+    // Flugwetter-Unterseite (vorerst ohne Eintrag in der Navigation, nur über den
+    // Link): dieselbe App, sie liest den Bereich aus dem Pfad (state/appView.ts)
+    if (url.pathname === '/flugwetter' || url.pathname === '/flugwetter/') {
+      return env.ASSETS.fetch(new Request(url.origin + '/', { headers: req.headers }))
+    }
+    // METAR/TAF/SIGMET vom AWC, das selbst kein CORS sendet (worker/aviation.ts)
+    if (key.startsWith(AVWX_PREFIX)) return aviationProxy(req, caches.default, (p) => ctx.waitUntil(p))
     if (key.startsWith('sat-tiles/') && req.method === 'GET') {
       // Detailkacheln: aus R2 oder einmal von EUMETView (worker/satTiles.ts)
       const cacheKey = new Request(url.origin + url.pathname)

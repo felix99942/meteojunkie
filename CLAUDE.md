@@ -36,6 +36,7 @@ einen anderen Abschnitt verweist, kann er in einer anderen Datei stehen.
 | [`docs/luftqualitaet.md`](docs/luftqualitaet.md) | **Luftqualität** — CAMS, EEA-Messwerte, Ampel |
 | [`docs/modellkarten.md`](docs/modellkarten.md) | **Modellkarten** — Globus/Panels, Ingests ECMWF/ICON/AROME, Kacheln, Isolinien, Partikel, Polkappe, Alpen 3D |
 | [`docs/varda.md`](docs/varda.md) | **Varda (KI, 1 km)** — Varda-Ingest auf der Laptop-GPU, Timer, Weckfunktion |
+| [`docs/flugwetter.md`](docs/flugwetter.md) | **Flugwetter** — METAR/TAF/SIGMET weltweit auf einer Kugel, AWC-Proxy, nur per Link `/flugwetter` |
 | [`docs/verifikation.md`](docs/verifikation.md) | **Verifikation** — Vorhersage gegen GeoSphere-Messung |
 | [`docs/recht.md`](docs/recht.md) | **Impressum, Datenschutz, Login** — Impressum/Datenschutz, Build-Variablen, Sammellogin |
 | [`docs/oberflaeche.md`](docs/oberflaeche.md) | **Oberfläche und Navigation** — Punktprognosen ausgeblendet, Startseite, Bereiche/Navigation |

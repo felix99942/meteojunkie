@@ -6059,6 +6059,251 @@ button:focus-visible {
    ALLES hier gilt NUR unter 760 px Breite (`PHONE_MAX_PX` in
    lib/useIsPhone.ts) — die Desktop-Ansicht bleibt dadurch unberührt. Wer eine
    Handy-Regel ergänzt, setzt sie in diesen Block, nie in die Grundregeln. */
+/* ── Flugwetter (AviationPanel) ─────────────────────────────────────── */
+.avwx {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: 6px;
+}
+
+.avwx-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+  padding: 4px 6px;
+}
+
+.avwx-bar h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.avwx-muted {
+  color: var(--ink-muted);
+}
+
+.avwx-legend {
+  display: flex;
+  gap: 10px;
+  color: var(--ink-secondary);
+}
+
+.avwx-legend i,
+.avwx-sigmet summary i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 4px;
+  border-radius: 50%;
+  vertical-align: -1px;
+}
+
+.avwx-disclaimer {
+  margin-left: auto;
+  color: var(--warn);
+}
+
+.avwx-error {
+  padding: 6px 8px;
+  color: #e8776c;
+  background: rgba(232, 119, 108, 0.08);
+  border-radius: 4px;
+}
+
+.avwx-body {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: 6px;
+}
+
+.avwx-map {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  background: var(--bg-panel);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.avwx-side {
+  flex: 0 0 460px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px 10px;
+  background: var(--bg-panel);
+  border-radius: 4px;
+}
+
+.avwx-side h2 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.avwx-detail header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 14px;
+}
+
+.avwx-name {
+  color: var(--ink-secondary);
+}
+
+.avwx-cat {
+  display: inline-block;
+  min-width: 38px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  color: #0c0d0f;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.avwx-cat.is-none {
+  color: var(--ink-muted);
+  background: var(--bg-control);
+}
+
+.avwx-decoded {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 12px;
+  margin: 4px 0 6px;
+}
+
+.avwx-decoded-row {
+  display: contents;
+}
+
+.avwx-decoded dt {
+  color: var(--ink-muted);
+}
+
+.avwx-decoded dd {
+  margin: 0;
+}
+
+.avwx-explain {
+  margin-top: 4px;
+}
+
+.avwx-explain summary {
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.avwx-taf-group {
+  margin-top: 6px;
+  padding-left: 8px;
+  border-left: 2px solid var(--gridline);
+}
+
+.avwx-taf-group.is-change {
+  border-left-color: var(--accent);
+}
+
+.avwx-taf-title {
+  font-weight: 600;
+}
+
+/* Zwei Klassen: MapLibre setzt .maplibregl-map { position: relative } NACH index.css
+   (lazy geladen) — mit nur einer Klasse fiel der Container auf Höhe 0 (CLAUDE.md) */
+.avwx-map .avwx-globe {
+  position: absolute;
+  inset: 0;
+  background: #07080a;
+}
+
+.avwx-popup .maplibregl-popup-content {
+  padding: 6px 8px;
+  color: var(--ink);
+  background: #1d1f23;
+  font-size: 12px;
+}
+
+.avwx-popup .maplibregl-popup-tip {
+  display: none;
+}
+
+.avwx-popup code {
+  font: 11px/1.4 ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  white-space: normal;
+}
+
+.avwx-search {
+  display: flex;
+  gap: 6px;
+}
+
+.avwx-search input {
+  flex: 1;
+  padding: 5px 8px;
+  color: var(--ink);
+  text-transform: uppercase;
+  background: var(--bg-control);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.avwx-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.avwx-chips button {
+  padding: 2px 7px;
+  border: 1px solid var(--border);
+  border-left-width: 4px;
+}
+
+.avwx-chips button.is-active {
+  background: var(--bg-control-hover);
+  outline: 1px solid #ffd24a;
+}
+
+.avwx .is-old {
+  color: var(--warn);
+}
+
+.avwx-raw-label {
+  margin-top: 6px;
+  color: var(--ink-muted);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.avwx-raw {
+  margin: 2px 0 0;
+  padding: 6px 8px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font: 12px/1.45 ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  background: var(--bg-control);
+  border-radius: 3px;
+}
+
+.avwx-sigmet {
+  margin-bottom: 4px;
+}
+
+.avwx-sigmet summary {
+  cursor: pointer;
+}
+
+
+
 @media (max-width: 760px) {
   .app {
     padding: 4px;
@@ -6845,6 +7090,18 @@ button:focus-visible {
   .landing-column-items,
   .landing-item {
     transition: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .avwx-body {
+    flex-direction: column;
+  }
+  .avwx-map {
+    flex: 0 0 320px;
+  }
+  .avwx-side {
+    flex: 1 1 auto;
   }
 }
 

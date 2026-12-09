@@ -16,9 +16,9 @@ import { SATELLITE_PRODUCTS, satelliteMirrorKey, satelliteTimes } from '../confi
 import { GROUND_BOUNDS, GROUND_URL, NIGHT_URL } from '../config/ground'
 import { nearestStepIndex, runMs, sampleWind, validMs, type GlobeMeta, type GlobeModelId } from '../config/globe'
 import { runLabel, validLabel } from '../config/globeFormat'
-import { POINT_FORECASTS_ENABLED } from '../config/features'
+import { AVIATION_NAV_ENABLED, POINT_FORECASTS_ENABLED } from '../config/features'
 import { buildLabel, buildTitle } from '../config/build'
-import { NAV_GROUPS, NAV_TABS, type NavGroup } from '../config/navigation'
+import { NAV_GROUPS, visibleNavTabs, type NavGroup } from '../config/navigation'
 import { useAppView } from '../state/appView'
 
 /** Läufe, die auf der Modellkarten-Kachel stehen */
@@ -276,7 +276,7 @@ export function LandingPage() {
     }
   }, [])
 
-  const tabs = POINT_FORECASTS_ENABLED ? NAV_TABS : NAV_TABS.filter((t) => t.id !== 'workbench')
+  const tabs = visibleNavTabs({ pointForecasts: POINT_FORECASTS_ENABLED, aviation: AVIATION_NAV_ENABLED })
 
   return (
     <div className="landing">

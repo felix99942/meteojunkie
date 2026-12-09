@@ -45,6 +45,26 @@ const build = buildInfo()
 export default defineConfig({
   base: process.env.VITE_BASE ?? '/',
   plugins: [react(), gridProxyPlugin()],
+  // Flugwetter: lokal dieselbe Weiterleitung wie im Worker (worker/aviation.ts) — das
+  // AWC sendet kein CORS. Hier ohne Endpunkt-Liste, der Dev-Server ist nur lokal.
+  server: {
+    proxy: {
+      // Weltweite Sammeldatei: kommt hier gepackt an, der Client entpackt (api/aviation.ts)
+      '/api/avwx/metars-all': {
+        target: 'https://aviationweather.gov',
+        changeOrigin: true,
+        rewrite: () => '/data/cache/metars.cache.csv.gz',
+      },
+      '/api/avwx': {
+        target: 'https://aviationweather.gov',
+        changeOrigin: true,
+        rewrite: (p) => {
+          const [path, query = ''] = p.split('?')
+          return `${path.replace(/^\/api\/avwx\//, '/api/data/')}?format=json${query ? `&${query}` : ''}`
+        },
+      },
+    },
+  },
   // Zweite Seite: Impressum und Datenschutz, ohne Anmeldung erreichbar (worker/auth.ts)
   build: { rollupOptions: { input: { main: 'index.html', impressum: 'impressum.html' } } },
   define: {

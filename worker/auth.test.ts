@@ -106,3 +106,24 @@ describe('readCookie', () => {
     expect(readCookie(null, 'b')).toBeUndefined()
   })
 })
+
+describe('Ziel nach der Anmeldung', () => {
+  it('lässt nur Pfade dieser Seite zu', async () => {
+    const { safeNext } = await import('./auth')
+    expect(safeNext('/flugwetter')).toBe('/flugwetter')
+    for (const bad of ['//evil.example', '/\\evil.example', 'https://evil.example/', LOGIN_PATH, '/x"><script>', '/a&b', '', null]) {
+      expect(safeNext(bad), String(bad)).toBe('/')
+    }
+  })
+
+  it('führt nach dem Login auf die aufgerufene Seite zurück', async () => {
+    const page = await authGate(req('/flugwetter', nav), ENV, NOW)
+    expect(await page?.text()).toContain('name="next" value="/flugwetter"')
+    const body = new URLSearchParams({ user: ENV.SITE_USER, password: ENV.SITE_PASSWORD, next: '/flugwetter' })
+    const res = await authGate(req(LOGIN_PATH, { method: 'POST', body, headers: { 'content-type': 'application/x-www-form-urlencoded' } }), ENV, NOW)
+    expect(res?.status).toBe(303)
+    expect(res?.headers.get('location')).toBe('/flugwetter')
+    const plain = await authGate(login(ENV.SITE_USER, ENV.SITE_PASSWORD), ENV, NOW)
+    expect(plain?.headers.get('location')).toBe('/')
+  })
+})

@@ -35,6 +35,17 @@ export function isPublicPath(path: string): boolean {
   return path === LOGIN_PATH || path === '/impressum' || path === '/impressum.html' || path.startsWith('/assets/')
 }
 
+/**
+ * Ziel nach der Anmeldung: die Seite, die man aufrufen wollte (z. B. der Link
+ * auf `/flugwetter`), sonst die Startseite. Nur Pfade dieser Seite — `//host`
+ * oder eine volle URL machten aus dem Formular eine offene Weiterleitung.
+ */
+export function safeNext(next: string | null | undefined): string {
+  if (!next || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\') || next.length > 300) return '/'
+  if (next === LOGIN_PATH || next.startsWith(LOGIN_PATH + '?')) return '/'
+  return /^[A-Za-z0-9/_.\-?=%]*$/.test(next) ? next : '/'
+}
+
 const enc = new TextEncoder()
 
 async function hmac(secret: string, msg: string): Promise<Uint8Array> {
@@ -115,10 +126,12 @@ button{width:100%;margin-top:4px;padding:10px;font:inherit;font-weight:600;color
   )
 }
 
-function loginPage(status: number, failed = false): Response {
+function loginPage(status: number, failed = false, next = '/'): Response {
+  // `next` ist durch safeNext auf harmlose Zeichen beschränkt — kein Escaping nötig
+  const hidden = next === '/' ? '' : `<input type="hidden" name="next" value="${safeNext(next)}">`
   return page(
     `<p${failed ? ' class="err"' : ''}>${failed ? 'Benutzername oder Passwort stimmt nicht.' : 'Zugang nur mit Anmeldung.'}</p>
-<form method="post" action="${LOGIN_PATH}"><label>Benutzername<input name="user" autocomplete="username" required autofocus></label><label>Passwort<input name="password" type="password" autocomplete="current-password" required></label><button>Anmelden</button></form>`,
+<form method="post" action="${LOGIN_PATH}">${hidden}<label>Benutzername<input name="user" autocomplete="username" required autofocus></label><label>Passwort<input name="password" type="password" autocomplete="current-password" required></label><button>Anmelden</button></form>`,
     status,
   )
 }
@@ -138,15 +151,16 @@ export async function authGate(req: Request, env: AuthEnv, nowMs = Date.now()): 
     const form = await req.formData().catch(() => null)
     const user = String(form?.get('user') ?? '').slice(0, MAX_FIELD)
     const password = String(form?.get('password') ?? '').slice(0, MAX_FIELD)
+    const next = safeNext(String(form?.get('next') ?? '/'))
     if (!(await checkLogin(env, user, password))) {
       await new Promise((r) => setTimeout(r, FAIL_DELAY_MS))
-      return loginPage(401, true)
+      return loginPage(401, true, next)
     }
     const session = await createSession(env, nowMs)
     return new Response(null, {
       status: 303,
       headers: {
-        location: '/',
+        location: next,
         'set-cookie': `${COOKIE}=${session}; Path=/; Max-Age=${SESSION_DAYS * 86400}; HttpOnly; Secure; SameSite=Lax`,
         'cache-control': 'no-store',
       },
@@ -156,5 +170,5 @@ export async function authGate(req: Request, env: AuthEnv, nowMs = Date.now()): 
   if (await validSession(env, readCookie(req.headers.get('cookie'), COOKIE), nowMs)) return null
   // Datenabrufe der App bekommen keine HTML-Seite, die sie als Bild oder JSON lesen müssten
   const wantsPage = (req.headers.get('sec-fetch-mode') ?? '') === 'navigate' || (req.headers.get('accept') ?? '').includes('text/html')
-  return wantsPage ? loginPage(401) : new Response('Anmeldung erforderlich', { status: 401, headers: { 'cache-control': 'no-store' } })
+  return wantsPage ? loginPage(401, false, url.pathname + url.search) : new Response('Anmeldung erforderlich', { status: 401, headers: { 'cache-control': 'no-store' } })
 }

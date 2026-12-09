@@ -35,6 +35,15 @@ export interface NavTab {
   blurb: string
 }
 
+/**
+ * Bereiche, die in DIESER Version in Navigation und Startseite stehen —
+ * Punktprognosen und Flugwetter fallen in der veröffentlichten heraus
+ * (`config/features.ts`). Gemeinsam für AppNav und LandingPage.
+ */
+export function visibleNavTabs(flags: { pointForecasts: boolean; aviation: boolean }): NavTab[] {
+  return NAV_TABS.filter((t) => (t.id !== 'workbench' || flags.pointForecasts) && (t.id !== 'aviation' || flags.aviation))
+}
+
 export const NAV_TABS: NavTab[] = [
   {
     id: 'classic',
@@ -120,6 +129,14 @@ export const NAV_TABS: NavTab[] = [
     title: 'Wie gut war die Vorhersage? Vergangene Modellläufe gegen die gemessenen Stationswerte',
     group: 'verify',
     blurb: 'Vergangene Modellläufe gegen die gemessenen Stationswerte — Tag für Tag und als Rangliste.',
+  },
+  // Veröffentlicht nur über den Link /flugwetter (`AVIATION_NAV_ENABLED`)
+  {
+    id: 'aviation',
+    label: 'Flugwetter',
+    title: 'Flugwetter: METAR, TAF und SIGMET für den Alpenraum',
+    group: 'imagery',
+    blurb: 'METAR und TAF der Flugplätze im Alpenraum mit Flugwetterkategorie, dazu die gültigen SIGMET als Flächen.',
   },
   // Steht in der veröffentlichten Version nicht in der Reihe
   // (`POINT_FORECASTS_ENABLED`) und deshalb am Ende

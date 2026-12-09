@@ -24,6 +24,8 @@ const SatellitePanel = lazy(() =>
 const ModelMapsSection = lazy(() => import('./components/ModelMapsSection').then((m) => ({ default: m.ModelMapsSection })))
 // Startseite: holt ein Windfeld über den Worker-Pool der Modellkarten — abgetrennt
 // wie diese, damit das Hauptbündel davon frei bleibt
+// Flugwetter zieht nur die Canvas-Karte nach, ist aber selten benutzt — abgetrennt
+const AviationPanel = lazy(() => import('./components/AviationPanel').then((m) => ({ default: m.AviationPanel })))
 const LandingPage = lazy(() => import('./components/LandingPage').then((m) => ({ default: m.LandingPage })))
 
 
@@ -87,6 +89,10 @@ export default function App() {
       ) : view === 'home' ? (
         <Suspense fallback={<div className="panel-placeholder">Lade …</div>}>
           <LandingPage />
+        </Suspense>
+      ) : view === 'aviation' ? (
+        <Suspense fallback={<div className="panel-placeholder">Lade Flugwetter…</div>}>
+          <AviationPanel />
         </Suspense>
       ) : view === 'mos' ? (
         <AtSection mode="vorhersage" />

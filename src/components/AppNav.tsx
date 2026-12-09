@@ -13,8 +13,8 @@
 
 import { useRef, useState } from 'react'
 import { buildLabel, buildTitle } from '../config/build'
-import { POINT_FORECASTS_ENABLED } from '../config/features'
-import { NAV_GROUPS, NAV_TABS, type NavGroup } from '../config/navigation'
+import { AVIATION_NAV_ENABLED, POINT_FORECASTS_ENABLED } from '../config/features'
+import { NAV_GROUPS, visibleNavTabs, type NavGroup } from '../config/navigation'
 import { useAppView } from '../state/appView'
 
 /** Beschriftung der aufklappbaren Gruppenknöpfe (Gruppen mit mehr als einem Bereich). */
@@ -23,7 +23,6 @@ const GROUP_LABELS = Object.fromEntries(NAV_GROUPS.map((g) => [g.key, g.label]))
 /** Ein Klick so kurz nach dem Öffnen per Überfahren klappt nicht gleich wieder zu (Touch). */
 const HOVER_CLICK_GRACE_MS = 600
 
-const TABS = NAV_TABS
 
 export function AppNav() {
   const view = useAppView((s) => s.view)
@@ -34,7 +33,7 @@ export function AppNav() {
    * was da fehlt. Der Bereich selbst bleibt im Code und im Zustand — Ensemble
    * und Vertikalprofil teilen seine Panel-Configs (siehe `config/features.ts`).
    */
-  const tabs = POINT_FORECASTS_ENABLED ? TABS : TABS.filter((t) => t.id !== 'workbench')
+  const tabs = visibleNavTabs({ pointForecasts: POINT_FORECASTS_ENABLED, aviation: AVIATION_NAV_ENABLED })
 
   /**
    * AUFKLAPPEN beim Überfahren UND per Klick/Tipp, ZUKLAPPEN NUR per Klick auf

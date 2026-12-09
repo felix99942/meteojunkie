@@ -100,6 +100,12 @@ export type AppView =
    * wegklickt und nicht wiederfindet.
    */
   | 'impressum'
+  /**
+   * Flugwetter (seit 2026-12-09, Stufe 1: METAR, TAF, SIGMET — `AviationPanel`).
+   * Vorerst NUR lokal in der Navigation (`AVIATION_NAV_ENABLED`); veröffentlicht
+   * nur über den Link `/flugwetter` erreichbar (siehe `viewFromPath`).
+   */
+  | 'aviation'
 
 /** Bereiche, die das Panel-Raster benutzen (Klimakarte UND klassisches Meteogramm nicht). */
 export type PanelSection = 'workbench' | 'ensemble' | 'profile'
@@ -112,6 +118,32 @@ export function isPanelSection(view: AppView): view is PanelSection {
 export function activePanelSection(): PanelSection {
   const v = useAppView.getState().view
   return isPanelSection(v) ? v : 'workbench'
+}
+
+/** Bereiche mit eigenem Pfad. Nur das Flugwetter — es steht live in keiner Navigation. */
+const VIEW_PATHS: Partial<Record<AppView, string>> = { aviation: 'flugwetter' }
+
+function basePath(): string {
+  return import.meta.env.BASE_URL ?? '/'
+}
+
+/** Bereich aus dem aufgerufenen Pfad, sonst die Startseite. */
+export function viewFromPath(pathname: string, base = '/'): AppView {
+  const rest = pathname.startsWith(base) ? pathname.slice(base.length) : pathname.replace(/^\//, '')
+  const clean = rest.replace(/\/+$/, '')
+  for (const [view, path] of Object.entries(VIEW_PATHS)) if (path === clean) return view as AppView
+  return 'home'
+}
+
+/**
+ * Adresszeile nachführen: im Flugwetter `/flugwetter` (damit Neuladen und
+ * Lesezeichen dort bleiben), in jedem anderen Bereich wieder die Wurzel — sonst
+ * stünde nach einem Wechsel weiter `/flugwetter` da und ein Neuladen spränge zurück.
+ */
+function syncPath(view: AppView) {
+  if (typeof window === 'undefined') return
+  const target = basePath() + (VIEW_PATHS[view] ?? '')
+  if (window.location.pathname !== target) window.history.replaceState(null, '', target + window.location.search)
 }
 
 interface AppViewStore {
@@ -127,6 +159,9 @@ export const useAppView = create<AppViewStore>((set) => ({
    * die Navigation gar nicht mehr zeigt (`POINT_FORECASTS_ENABLED`). „Wie
    * man's kennt" ist ohnehin der bessere erste Blick.
    */
-  view: 'home',
-  setView: (view) => set({ view }),
+  view: typeof window === 'undefined' ? 'home' : viewFromPath(window.location.pathname, basePath()),
+  setView: (view) => {
+    syncPath(view)
+    set({ view })
+  },
 }))
