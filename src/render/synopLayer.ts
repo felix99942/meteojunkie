@@ -21,7 +21,16 @@ const GLOBE_MAX_ANGLE = 62
 const OLD_MIN = 150
 const HALO = 'rgba(10, 11, 13, 0.92)'
 const INK = '#f4f5f7'
-const FONT = '600 11px system-ui, sans-serif'
+const FONT = '600 12px system-ui, sans-serif'
+
+/**
+ * Vergrößerung der ganzen Station mit dem Zoom: aus der Übersicht klein, beim
+ * Hineinzoomen bis 1,8-fach (gemeldet: die Zahlen waren nah dran winzig).
+ * Der Ausdünnungsabstand wächst mit, sonst überlappten die größeren Zahlen.
+ */
+export function stationScale(zoom: number): number {
+  return Math.min(1.8, Math.max(1, 1 + 0.16 * (zoom - 3.5)))
+}
 
 export interface DrawnStation {
   s: SynopStation
@@ -36,6 +45,7 @@ export class SynopLayer {
   private stations: SynopStation[] | null = null
   private param: SynopParamId = 'model'
   private drawn: DrawnStation[] = []
+  private k = 1
 
   constructor(map: maplibregl.Map) {
     this.map = map
@@ -65,7 +75,7 @@ export class SynopLayer {
   /** Gezeichnete Station unter dem Zeiger (Bildschirm-px), sonst null. */
   stationAt(x: number, y: number, radius = 12): SynopStation | null {
     let best: DrawnStation | null = null
-    let bestD = radius * radius
+    let bestD = (radius * this.k) ** 2
     for (const d of this.drawn) {
       const dd = (d.x - x) ** 2 + (d.y - y) ** 2
       if (dd < bestD) {
@@ -108,7 +118,9 @@ export class SynopLayer {
     const rad = Math.PI / 180
     const minCos = Math.cos(GLOBE_MAX_ANGLE * rad)
     const now = Date.now()
-    const shown = thinStations(this.stations, param.gap / pxPerDeg, (s) => {
+    const k = stationScale(map.getZoom())
+    this.k = k
+    const shown = thinStations(this.stations, (param.gap * k) / pxPerDeg, (s) => {
       if (!hasParam(s, param.id)) return false
       if (!globe) return true
       const cosAngle =
@@ -124,9 +136,12 @@ export class SynopLayer {
       if (p.x < 4 || p.y < 4 || p.x > w - 4 || p.y > h - 4) continue
       ctx.globalAlpha = ageMin(s, now) > OLD_MIN ? 0.55 : 1
       const north = () => screenBearing(p, map.project([s.lon, Math.min(89.9, s.lat + 0.1)]))
-      this.drawStation(s, p.x, p.y, north)
+      // Station um ihren Punkt skaliert zeichnen: alle Abstände wachsen mit
+      ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * p.x, dpr * p.y)
+      this.drawStation(s, 0, 0, north)
       this.drawn.push({ s, x: p.x, y: p.y })
     }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.globalAlpha = 1
   }
 

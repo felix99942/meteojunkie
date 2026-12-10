@@ -1193,6 +1193,12 @@ Rang (Hash der Stations-ID) — beim Drehen bleibt die Auswahl stehen, sie
 ändert sich nur beim Zoomen. Meldungen älter als 2½ h sind blasser. Auf der
 Kugel fällt weg, was mehr als 62° vom Blickpunkt liegt (wie die Fiedern).
 
+**Größe wächst mit dem Zoom** (`stationScale` in `render/synopLayer.ts`,
+2026-12-10 auf Wunsch — nah dran waren die Zahlen winzig): die ganze Station
+(Schrift 12 px, Symbole, Abstände) wird um ihren Punkt skaliert, ab Zoom 3,5
+linear bis 1,8-fach. Der Ausdünnungsabstand wächst mit demselben Faktor —
+sonst überlappten die größeren Zahlen; die Auswahl hängt weiter nur am Zoom.
+
 **METAR, wo kein SYNOP steht (2026-12-10, auf Wunsch):** die USA und
 Kanada melden praktisch kein SYNOP. `scripts/metar_obs.py` (Tests
 `test_metar_obs.py`) holt die AWC-Sammeldatei `metars.cache.csv.gz` (je
