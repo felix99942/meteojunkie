@@ -7125,10 +7125,15 @@ button:focus-visible {
   transform-origin: 50% 0;
 }
 
+/* Nach dem Ausfahren (45 %) noch ~2 s weiter, damit der Schweif kurz
+   nachrieselt, dann ganz weg — stand der Schlitten hinter dem Rand, streute
+   er bis zur nächsten Runde Flocken an den rechten Rand (gemeldet). */
 @keyframes xmas-sleigh-fly {
-  0% { left: -760px; top: 32%; }
-  45% { left: 105%; top: 12%; }
-  100% { left: 105%; top: 12%; }
+  0% { left: -760px; top: 32%; opacity: 1; }
+  45% { left: 105%; top: 12%; opacity: 1; }
+  51% { left: calc(105% + 300px); top: 10%; opacity: 1; }
+  51.1% { left: 300%; top: 10%; opacity: 0; }
+  100% { left: 300%; top: 10%; opacity: 0; }
 }
 
 @keyframes xmas-sleigh-bob {
