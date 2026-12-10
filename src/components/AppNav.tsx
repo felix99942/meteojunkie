@@ -12,6 +12,7 @@
 // Logo, es führt zur Startseite.
 
 import { useRef, useState } from 'react'
+import { BrandName } from './BrandName'
 import { buildLabel, buildTitle } from '../config/build'
 import { AVIATION_NAV_ENABLED, POINT_FORECASTS_ENABLED } from '../config/features'
 import { NAV_GROUPS, visibleNavTabs, type NavGroup } from '../config/navigation'
@@ -103,7 +104,7 @@ export function AppNav() {
         aria-pressed={view === 'home'}
         onClick={() => setView('home')}
       >
-        meteojunkie
+        <BrandName />
       </button>
       {groups.map((g, gi) =>
         // Eine Gruppe mit nur EINEM Bereich (Verifikation, Luftqualität) ist

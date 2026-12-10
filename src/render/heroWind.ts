@@ -115,6 +115,14 @@ export class HeroWind {
     if (this.reduced) this.drawStatic()
   }
 
+  /** Wind (u, v in m/s) unter einem Bildschirmpunkt (Client-Koordinaten), sonst null. */
+  windAtClient(cx: number, cy: number): [number, number] | null {
+    if (!this.proj || !this.sampler) return null
+    const r = this.wind.getBoundingClientRect()
+    const [lon, lat] = this.proj.unproject(cx - r.left, cy - r.top)
+    return this.sampler(lat, lon)
+  }
+
   destroy(): void {
     cancelAnimationFrame(this.raf)
     this.ro.disconnect()

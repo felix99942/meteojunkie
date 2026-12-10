@@ -6924,6 +6924,98 @@ button:focus-visible {
   background: transparent;
 }
 
+/* Weihnachtsmütze auf dem „ie" (BrandName.tsx): in em, wächst mit der
+   Schrift von Leiste und Startseite; leicht schräg wie aufgesetzt */
+.brand-ie {
+  position: relative;
+  display: inline-block;
+}
+
+.brand-hat {
+  position: absolute;
+  /* Krempenmitte (x 31/100) über der i-Mitte (~0,14 em) */
+  left: -0.17em;
+  bottom: 0.7em;
+  width: 1em;
+  height: 1em;
+  overflow: visible;
+  transform: rotate(10deg);
+  transform-origin: 31% 85%;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.45));
+  /* fällt beim Laden von oben auf den i-Punkt und federt nach */
+  animation: brand-hat-drop 0.9s cubic-bezier(0.3, 0, 0.4, 1) both;
+}
+
+/* Windlage des Zipfels: auf der Startseite aus dem Wind unter der Mütze
+   (`hatWindPose` in lib/christmas.ts), sonst 0 — weht sanft hinein */
+.brand-hat-wind {
+  transform-box: view-box;
+  transform-origin: 42px 24px;
+  transform: rotate(var(--hat-lean, 0deg));
+  transition: transform 2.5s cubic-bezier(0.3, 0.6, 0.3, 1);
+}
+
+.brand-hat-tail {
+  transform-box: view-box;
+  transform-origin: 42px 24px;
+  /* kippt nach dem Aufsetzen nach rechts ab und baumelt dann sacht weiter */
+  animation:
+    brand-hat-swing-in 1.8s ease-out 0.75s both,
+    brand-hat-swing var(--hat-period, 3.2s) cubic-bezier(0.37, 0, 0.63, 1) 2.55s infinite;
+}
+
+/* Ende des Zipfels mit dem Bommel: gleicher Takt wie der Ansatz, eine
+   Vierteldrehung später und weiter ausschwingend — das ergibt das fließende
+   Nachschwingen statt eines starren Pendels. Mit dem Wind (`--hat-flap`,
+   0 = Flaute) streckt sich das Ende (Mitte −40°, wie Stoff im Sturm) und
+   schwingt weiter aus — die Mitte muss zu TAIL_STRAIGHT_DEG in
+   lib/christmas.ts passen. */
+.brand-hat-tip {
+  transform-box: view-box;
+  transform-origin: 66px 25px;
+  animation: brand-hat-tip var(--hat-period, 3.2s) cubic-bezier(0.37, 0, 0.63, 1) infinite;
+  animation-delay: calc(2.55s + var(--hat-period, 3.2s) * 0.25);
+}
+
+@keyframes brand-hat-tip {
+  0%, 100% { transform: rotate(calc((-6 - var(--hat-flap, 0) * 52) * 1deg)); }
+  50% { transform: rotate(calc((6 - var(--hat-flap, 0) * 28) * 1deg)); }
+}
+
+@keyframes brand-hat-drop {
+  0% { transform: translateY(-1.4em) rotate(-10deg); opacity: 0; }
+  15% { opacity: 1; }
+  65% { transform: translateY(0) rotate(14deg); }
+  80% { transform: translateY(-0.06em) rotate(6deg); }
+  100% { transform: translateY(0) rotate(10deg); }
+}
+
+@keyframes brand-hat-swing-in {
+  0% { transform: rotate(-55deg); }
+  25% { transform: rotate(18deg); }
+  50% { transform: rotate(-10deg); }
+  75% { transform: rotate(6deg); }
+  100% { transform: rotate(-4deg); }
+}
+
+@keyframes brand-hat-swing {
+  0%, 100% { transform: rotate(calc(var(--hat-flutter, 1) * -5deg)); }
+  50% { transform: rotate(calc(var(--hat-flutter, 1) * 5deg)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-hat,
+  .brand-hat-tail,
+  .brand-hat-tip {
+    animation: none;
+  }
+
+  .brand-hat-wind {
+    transition: none;
+  }
+}
+
 /* --- Startseite -------------------------------------------------------------- */
 
 .landing {
@@ -6947,6 +7039,113 @@ button:focus-visible {
   border-radius: 6px;
   overflow: hidden;
   background: radial-gradient(ellipse at 50% 40%, #182029 0%, #101317 70%);
+}
+
+/* Nikolaus im Schlitten (ChristmasSleigh.tsx): fährt von links nach rechts
+   aus dem Startbild hinaus und steigt dabei leicht, dann Pause bis zur
+   nächsten Runde. `left` statt translate, weil die Strecke an der Breite des
+   Bildes hängt, nicht an der des Schlittens. */
+.xmas-sleigh {
+  position: absolute;
+  top: 24%;
+  left: -760px;
+  width: clamp(300px, 36vw, 560px);
+  pointer-events: none;
+  animation: xmas-sleigh-fly 34s linear 1.2s infinite;
+  filter: drop-shadow(0 3px 6px rgb(0 0 0 / 0.55));
+}
+
+.xmas-sleigh-art {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.xmas-sleigh-bob {
+  position: relative;
+  animation: xmas-sleigh-bob 1.4s ease-in-out infinite;
+}
+
+.xmas-team-back {
+  filter: brightness(0.62);
+}
+
+/* Schneeflocken-Schweif: jede Flocke entsteht an den Kufen, treibt (relativ
+   zum fahrenden Schlitten) nach hinten und sinkt, funkelt und verlischt —
+   die Drift entspricht ungefähr der Fahrgeschwindigkeit, so bleiben die
+   Flocken scheinbar in der Luft stehen. */
+.xmas-trail {
+  position: absolute;
+  left: 4%;
+  top: 62%;
+  width: 0;
+  height: 0;
+}
+
+.xmas-flake {
+  position: absolute;
+  left: 0;
+  display: block;
+  opacity: 0;
+  filter: drop-shadow(0 0 4px rgb(255 244 210)) drop-shadow(0 0 9px rgb(190 225 255 / 0.8));
+  animation-name: xmas-flake;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.xmas-flake svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  animation: xmas-twinkle 0.6s ease-in-out infinite alternate;
+}
+
+@keyframes xmas-flake {
+  0% { transform: translate(0, 0) scale(0.3) rotate(0); opacity: 0; }
+  8% { opacity: 1; }
+  70% { opacity: 0.85; }
+  100% { transform: translate(var(--dx), var(--dy)) scale(0.8) rotate(var(--spin)); opacity: 0; }
+}
+
+@keyframes xmas-twinkle {
+  from { transform: scale(0.75); opacity: 0.6; }
+  to { transform: scale(1.15); opacity: 1; }
+}
+
+.xmas-leg-a {
+  animation: xmas-gallop 0.45s ease-in-out infinite alternate;
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+}
+
+.xmas-leg-b {
+  animation: xmas-gallop 0.45s ease-in-out infinite alternate-reverse;
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+}
+
+@keyframes xmas-sleigh-fly {
+  0% { left: -760px; top: 32%; }
+  45% { left: 105%; top: 12%; }
+  100% { left: 105%; top: 12%; }
+}
+
+@keyframes xmas-sleigh-bob {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-5px) rotate(-1deg); }
+}
+
+
+@keyframes xmas-gallop {
+  from { transform: rotate(-14deg); }
+  to { transform: rotate(16deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xmas-sleigh {
+    display: none;
+  }
 }
 
 .landing-canvas {

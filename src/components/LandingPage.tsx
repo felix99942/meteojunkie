@@ -6,6 +6,9 @@
 // Laufzeiten aus deren meta.json.
 
 import { useEffect, useRef, useState } from 'react'
+import { BrandName } from './BrandName'
+import { hatWindPose } from '../lib/christmas'
+import { ChristmasSleigh } from './ChristmasSleigh'
 import type { FeatureCollection } from 'geojson'
 import { loadGlobeField, loadGlobeMeta, setGlobeMeta } from '../api/globeData'
 import { loadBasemap } from '../render/basemap'
@@ -44,12 +47,23 @@ const MENU_CLOSE_MS = 500
 /** So lange muss die Maus auf der Nachbarsäule bleiben, bevor sie aufklappt (ms) */
 const MENU_SWITCH_MS = 180
 
+/**
+ * Nur im Dev-Server: `?hatwind=u,v` (m/s) gibt der Mütze einen festen Wind —
+ * lokal fehlt der IFS-Lauf, ohne den der Bommel nie weht. Im Build hart aus.
+ */
+function devHatWind(): [number, number] | null {
+  if (!import.meta.env.DEV) return null
+  const m = new URLSearchParams(location.search).get('hatwind')?.split(',').map(Number)
+  return m && m.length === 2 && m.every(Number.isFinite) ? [m[0], m[1]] : null
+}
+
 export function LandingPage() {
   const setView = useAppView((s) => s.setView)
   const baseRef = useRef<HTMLCanvasElement>(null)
   const linesRef = useRef<HTMLCanvasElement>(null)
   const windRef = useRef<HTMLCanvasElement>(null)
   const heroRef = useRef<HeroWind | null>(null)
+  const titleRef = useRef<HTMLHeadingElement>(null)
   const [caption, setCaption] = useState<string | null>(null)
   const [runs, setRuns] = useState<Partial<Record<GlobeModelId, GlobeMeta>>>({})
   /**
@@ -99,6 +113,24 @@ export function LandingPage() {
     const hero = new HeroWind(lines, wind)
     heroRef.current = hero
     let cancelled = false
+    // Weihnachtsmütze: der Bommel weht mit dem Wind, der unter ihr gezeichnet
+    // ist (nur echtes Modellfeld, nicht das Ersatzfeld). Gemessen am „ie",
+    // nicht an der Mütze selbst — die fällt beim Laden noch herunter.
+    let hatWind = false
+    const updateHatWind = () => {
+      const h1 = titleRef.current
+      const ie = h1?.querySelector('.brand-ie')
+      if (!h1 || !ie) return
+      const r = ie.getBoundingClientRect()
+      const uv = devHatWind() ?? (hatWind ? hero.windAtClient(r.left + r.width / 2, r.top) : null)
+      const pose = uv ? hatWindPose(uv[0], uv[1]) : null
+      h1.style.setProperty('--hat-lean', `${pose?.lean ?? 0}deg`)
+      h1.style.setProperty('--hat-flutter', String(pose?.flutter ?? 1))
+      h1.style.setProperty('--hat-period', `${pose?.period ?? 3.2}s`)
+      h1.style.setProperty('--hat-flap', String(pose?.flap ?? 0))
+    }
+    window.addEventListener('resize', updateHatWind)
+    updateHatWind()
     loadBasemap('europe')
       .then((bm) => !cancelled && hero.setGeo([...lineStrings(bm.coast), ...lineStrings(bm.borders)]))
       .catch(() => {})
@@ -116,6 +148,8 @@ export function LandingPage() {
         return loadGlobeField('ecmwf-ifs', meta.runId, 'uv10', step).then((f) => {
           if (cancelled) return
           hero.setSampler((lat, lon) => sampleWind(f, lat, lon))
+          hatWind = true
+          updateHatWind()
           setCaption(`Wind 10 m · ECMWF IFS · Lauf ${runLabel(runMs(meta))} · gültig ${validLabel(validMs(meta, step))}`)
         })
       })
@@ -129,6 +163,7 @@ export function LandingPage() {
     }
     return () => {
       cancelled = true
+      window.removeEventListener('resize', updateHatWind)
       hero.destroy()
       heroRef.current = null
     }
@@ -284,8 +319,11 @@ export function LandingPage() {
         <canvas ref={baseRef} className="landing-canvas landing-base" aria-hidden="true" />
         <canvas ref={linesRef} className="landing-canvas" aria-hidden="true" />
         <canvas ref={windRef} className="landing-canvas" aria-hidden="true" />
+        <ChristmasSleigh />
         <div className="landing-hero-text">
-          <h1>meteojunkie</h1>
+          <h1 ref={titleRef}>
+            <BrandName />
+          </h1>
           <p>Wettermodelle, Radar, Satellit &amp; mehr</p>
           {caption && <span className="landing-caption">{caption}</span>}
         </div>

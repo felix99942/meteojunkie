@@ -172,3 +172,37 @@
   nicht mehr gibt. Geprüft im gebauten Stand mit vorgespulter Uhr: gleicher
   Stand → kein Neuladen; neuer Stand → Neuladen beim nächsten Takt, Modellkarte
   danach unverändert (IFS 9 km, T 500 hPa).
+
+## Weihnachtsdeko (2026-12-10, auf Wunsch)
+
+Vom 1. Dezember bis einschließlich 6. Januar (Ortszeit des Besuchers,
+`lib/christmas.ts`) sitzt eine Zipfelmütze auf dem i-Punkt des „ie" im
+Schriftzug (`BrandName.tsx`, Startseite UND Leiste): sie fällt beim Laden von
+oben auf, der Zipfel kippt nach rechts über das „e" ab und baumelt weiter.
+Über das Startbild fährt alle 34 s ein Nikolaus im Schlitten mit sechs
+Rentieren (drei Paare) von links nach rechts hinaus (`ChristmasSleigh.tsx`),
+dahinter ein Schweif funkelnder Schneeflocken: jede Flocke treibt relativ
+zum Schlitten etwa mit Fahrgeschwindigkeit nach hinten und sinkt, steht
+dadurch scheinbar in der Luft. Beides verschwindet von selbst; bei
+`prefers-reduced-motion` Mütze ohne Bewegung und kein Schlitten. CSS in
+`index.css` (`.brand-hat*`, `.xmas-*`).
+
+**Der Bommel weht mit dem Wind der Startseite** (`hatWindPose` in
+`lib/christmas.ts`, Tests daneben): `LandingPage` liest am „ie" den 10-m-Wind
+des IFS-Felds ab, das darunter als Strömung läuft (`HeroWind.windAtClient`),
+und setzt `--hat-lean`/`--hat-flutter`/`--hat-period` am `h1`. Unter 3 m/s
+hängt der Zipfel in Ruhelage, bis 13 m/s dreht er anteilig in die Richtung,
+in die der Wind WEHT — ab 13 m/s GENAU dorthin (starker Südwest → Bommel
+nach Nordost; die Ruhelage 54° enthält die 10° Neigung der ganzen Mütze;
+im Sturm streckt sich der sonst hakenförmig hängende Zipfel, gestreckt
+liegt er bei 29° — sonst zeigte der Haken nicht in den Wind),
+und schwingt symmetrisch um diese Achse, weiter und schneller (Sturm 1,1 s
+je Schwingung, wie eine weich schlagende Fahne). Der Zipfel hat zwei
+Glieder: das Ende mit dem Bommel (`.brand-hat-tip`) schwingt im selben Takt
+eine Vierteldrehung verzögert und weiter aus — eine fließende Welle zur
+Spitze. Ein erster Versuch mit schnellem, unregelmäßigem Flattern wurde als
+unnatürliches Zucken verworfen (gemeldet): Stoff mit schwerem Bommel
+schwingt weich, nie zappelig. Nur mit echtem Modellfeld — das Ersatzfeld
+ist keine Vorhersage. Lokal fehlt `public/nwp/ecmwf-ifs`; geprüft per
+Playwright-Umleitung auf den lokalen `ecmwf-hres`-Lauf (dessen `meta.json`
+heißt intern `ecmwf-hres` und muss dafür umbenannt werden).
