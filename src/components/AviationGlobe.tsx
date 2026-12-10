@@ -15,7 +15,7 @@ import { registerGlobeProtocol } from '../render/globeProtocol'
 import { GLOBE_TILE_SIZE } from '../render/globeTiles'
 import { globeFieldSource } from '../api/globeData'
 import { WindBarbs, type WindSampler } from '../render/windBarbs'
-import { onGlobe, useWorldIrAt, type MapPointer, type SatTimes } from '../api/worldSatellite'
+import { onGlobe, pointerTolerance, useWorldIrAt, type MapPointer, type SatTimes } from '../api/worldSatellite'
 import { CloudTopTip } from './CloudTopTip'
 import {
   CATEGORY_COLORS,
@@ -200,7 +200,11 @@ export function AviationGlobe({
     map.on('mousemove', (e) => {
       if (!readyRef.current) return
       // neben der Kugel (im All) kein Wert, weder Wetterkarte noch Wolkenobergrenze
-      setProbeAt(onGlobe(map, e) ? { lat: e.lngLat.lat, lon: e.lngLat.wrap().lng, x: e.point.x, y: e.point.y } : null)
+      setProbeAt(
+        onGlobe(map, e)
+          ? { lat: e.lngLat.lat, lon: e.lngLat.wrap().lng, x: e.point.x, y: e.point.y, tol: pointerTolerance(map, e) }
+          : null,
+      )
       const hit = map.queryRenderedFeatures(e.point, { layers: ['metars'] })[0]
       if (hit) {
         const p = pointsRef.current.find((x) => x.id === hit.properties?.id)

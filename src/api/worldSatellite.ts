@@ -2,7 +2,7 @@
 // Termine je Satellit und die Temperatur am Mauszeiger. Gebraucht auf der Flugwetter-Kugel
 // und im Satellitenbereich („Wolkenobergrenzen weltweit").
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   EUMETVIEW_IR_MAX,
@@ -133,33 +133,67 @@ export interface MapPointer {
   lon: number
   x: number
   y: number
+  /** Wie viel Grad wenige Bildschirmpixel hier ausmachen (`pointerTolerance`). */
+  tol?: number
+}
+
+/** Abstand zweier Punkte in Grad (Länge mit cos φ verkürzt, über die Datumsgrenze). */
+export function geoDistDeg(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
+  let dLon = Math.abs(a.lon - b.lon) % 360
+  if (dLon > 180) dLon = 360 - dLon
+  return Math.hypot(a.lat - b.lat, dLon * Math.cos((((a.lat + b.lat) / 2) * Math.PI) / 180))
+}
+
+/** Grad für `px` Bildschirmpixel am Zeiger — je nach Zoom 0,005° bis 2°. */
+export function pointerTolerance(
+  map: { unproject: (p: [number, number]) => { lng: number; lat: number } },
+  e: { point: { x: number; y: number }; lngLat: { lng: number; lat: number } },
+  px = 4,
+): number {
+  const o = map.unproject([e.point.x + px, e.point.y])
+  const d = geoDistDeg({ lat: e.lngLat.lat, lon: e.lngLat.lng }, { lat: o.lat, lon: o.lng })
+  return Math.min(2, Math.max(0.005, Number.isFinite(d) ? d : 0.05))
 }
 
 /**
- * Wert am Zeiger: auf 0,01° gerundet und 120 ms entprellt — jede Abfrage bei EUMETView ist
- * ein Netzabruf, bei GIBS liest sie aus einer zwischengespeicherten Kachel. Liefert null,
- * solange der Wert zur aktuellen Stelle noch nicht da ist (nie den der vorigen Stelle).
+ * Wert am Zeiger. Eine NEUE Abfrage erst, wenn sich der Zeiger um mehr als `tol` (wenige
+ * Pixel) vom zuletzt abgefragten Punkt entfernt hat, dann 120 ms entprellt — jede Abfrage
+ * bei EUMETView ist ein Netzabruf. Ein Ergebnis wird gezeigt, solange der Zeiger nahe an
+ * seinem Punkt ist; sonst null (nie der Wert einer anderen Stelle).
+ *
+ * Vorher hing beides an der auf 0,01° gerundeten Lage: bei herausgezoomter Kugel ist das
+ * weniger als ein Pixel, jedes Zittern der ruhenden Hand verwarf die laufende Abfrage, und
+ * es stand dauerhaft „…" da (gemeldet 2026-12-10, gemessen 72 Abrufe in 3 s ohne Wert).
  */
-export function useWorldIrAt(times: SatTimes | undefined, pointer: { lat: number; lon: number } | null): WorldIrReadout | null {
+export function useWorldIrAt(times: SatTimes | undefined, pointer: { lat: number; lon: number; tol?: number } | null): WorldIrReadout | null {
   const timesKey = times ? Object.values(times).join('|') : null
-  const rKey = pointer && timesKey ? `${timesKey}/${pointer.lat.toFixed(2)}/${pointer.lon.toFixed(2)}` : null
-  const [readout, setReadout] = useState<{ key: string; r: WorldIrReadout } | null>(null)
+  const [res, setRes] = useState<{ lat: number; lon: number; timesKey: string; r: WorldIrReadout } | null>(null)
+  const queried = useRef<{ lat: number; lon: number; timesKey: string } | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const timesRef = useRef(times)
+  useEffect(() => {
+    timesRef.current = times
+  }, [times])
   const lat = pointer?.lat
   const lon = pointer?.lon
+  const tol = pointer?.tol ?? 0.05
   useEffect(() => {
-    if (!rKey || !times || lat == null || lon == null) return
-    let live = true
-    const t = setTimeout(() => {
-      worldIrReadout(times, lat, lon)
-        .then((r) => live && setReadout({ key: rKey, r }))
-        .catch(() => live && setReadout({ key: rKey, r: { kind: 'nodata' } }))
+    if (lat == null || lon == null || !timesKey) return
+    const q = queried.current
+    // dieselbe Stelle: die laufende bzw. fertige Abfrage gilt weiter
+    if (q && q.timesKey === timesKey && geoDistDeg(q, { lat, lon }) <= tol) return
+    const next = { lat, lon, timesKey }
+    queried.current = next
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => {
+      const t = timesRef.current
+      if (!t) return
+      worldIrReadout(t, next.lat, next.lon)
+        .then((r) => setRes({ ...next, r }))
+        .catch(() => setRes({ ...next, r: { kind: 'nodata' } }))
     }, 120)
-    return () => {
-      live = false
-      clearTimeout(t)
-    }
-    // lat/lon nur über rKey (gerundet): sonst fragte jede Mausbewegung neu ab
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rKey])
-  return readout && readout.key === rKey ? readout.r : null
+  }, [lat, lon, tol, timesKey])
+  useEffect(() => () => clearTimeout(timer.current), [])
+  if (!res || lat == null || lon == null || res.timesKey !== timesKey) return null
+  return geoDistDeg(res, { lat, lon }) <= 2 * tol ? res.r : null
 }

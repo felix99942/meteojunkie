@@ -563,3 +563,9 @@
   Wert" — das flackerte über jeder Lücke. **Neben der Kugel (im All) kein Wert**
   (`onGlobe`): MapLibre liefert dort den nächsten Horizontpunkt, vorher stand im Schwarz
   eine Temperatur. Erkannt durch Zurückprojizieren (> 3 px Abstand = nicht auf der Kugel).
+  **Am selben Tag behoben: dauerhaft „…"** (gemeldet, auch über kräftigen Gewittern). Die
+  Abfrage hing an der auf 0,01° gerundeten Lage — herausgezoomt weniger als ein Pixel. Jedes
+  Zittern der ruhenden Hand verwarf die laufende Abfrage (gemessen: 1 px alle 200 ms → nie ein
+  Wert, nur bei völlig stiller Maus). Jetzt fragt `useWorldIrAt` erst neu, wenn der Zeiger sich
+  mehr als ~4 Bildschirmpixel (`pointerTolerance`, je nach Zoom 0,005–2°) vom zuletzt
+  abgefragten Punkt entfernt hat, und zeigt das Ergebnis, solange er bis ~8 px daneben steht.
