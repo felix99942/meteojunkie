@@ -37,6 +37,16 @@
   `.cache/de-climate/` bzw. im Actions-Cache (Schlüssel je Monat) und werden
   nur ersetzt, wenn der DWD sie neu schreibt (Reihenende im Dateinamen); je
   Deploy neu geholt wird nur das recent-Fenster (~25 MB, rund 1 min).
+  **Seit 2026-12-10 VOLL nur einmal je 6-Stunden-Block**, in den übrigen
+  Deploys nur `--today-only` (~5 s lokal): der volle Lauf kostete auf dem
+  Runner in JEDEM Deploy ~3 min, davon ~1,5 min allein für das Parsen der
+  unveränderten historischen Tagesarchive (18,7 Mio. Zeilen; Profil lokal:
+  Parsen 12 s, Aggregieren 15 s, Speicherbereinigung 11 s). Ein Merker im
+  Actions-Cache (`de-full-v1-<Tag>-<Block>`) trägt `stations.json` und
+  `meta.json` für den Kurzlauf mit; hochgeladen wird im Kurzlauf nur
+  KOPIEREND (`--copy de`), sonst löschte die Synchronisation in R2 alles, was
+  der Kurzlauf nicht erzeugt. Tages-/Monatswerte sind damit bis zu 6 h
+  hinter dem DWD — der schreibt sie ohnehin nur einmal täglich neu.
   **KENNTAGE zählt der Ingest selbst** — der DWD-Monatsdatensatz führt sie
   nicht —, und zwar nur aus VOLLSTÄNDIGEN Monaten der Quellgröße: ein Monat
   mit Lücken ergäbe zu wenige Frosttage und sähe aus wie ein milder Winter.

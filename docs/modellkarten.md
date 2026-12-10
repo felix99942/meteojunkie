@@ -1165,8 +1165,8 @@ alle 5 min eine Datei, ~20 h vorgehalten. Zum Haupttermin ~3.900 Stationen,
 stündlich dazwischen ~1.950; mit dem 6-h-Fenster des Ingests ~4.300
 (Europa 2.200, Asien 1.570, Südamerika 260, Ozeanien 130, Afrika 110,
 Nordamerika ~20 — USA/Kanada melden praktisch kein SYNOP, ihre METAR stehen
-im Flugwetter). Ingest `scripts/synop-ingest.py` im Deploy (ohne Cache, das
-ganze Fenster dekodiert lokal in ~12 s), Ausgabe `synop/latest.json`
+im Flugwetter). Ingest `scripts/synop-ingest.py` im Deploy (erster Lauf auf dem Runner 70 s für
+alle ~250 Dateien; seitdem Dekodier-Cache je 6-h-Block wie bei den Radiosonden), Ausgabe `synop/latest.json`
 (~550 KB, gzip ~100 KB), R2-Präfix `synop/`, `max-age=60` über die
 `latest.json`-Regel des Workers. Frisch ist die Ebene also so oft, wie der
 Deploy läuft (stündlich, von GitHub gedrosselt).

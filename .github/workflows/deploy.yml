@@ -135,22 +135,57 @@ jobs:
       # sie neu schreibt (Dateiname mit Reihenende); neu geholt wird je Lauf
       # nur das „recent"-Fenster (~25 MB). Schlüssel je Monat: einmal im Monat
       # wird der Cache-Stand neu abgelegt.
-      - name: Monat für den Klimadaten-Cache
-        id: demonth
-        run: echo "m=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+      #
+      # VOLL nur einmal je 6-STUNDEN-BLOCK, dazwischen nur der laufende Tag
+      # (`--today-only`, ~15 s): die Tages- und Monatswerte schreibt der DWD
+      # einmal täglich neu, der volle Lauf kostete aber in JEDEM Deploy ~3 min
+      # (18,7 Mio. Tageszeilen parsen, gemessen 2026-12-10). Ein Merker im
+      # Actions-Cache sagt, ob der Block schon voll gelaufen ist; er trägt
+      # stations.json und meta.json mit, die der Kurzlauf braucht. Hochgeladen
+      # wird im Kurzlauf nur KOPIEREND — sonst löschte die Synchronisation in
+      # R2 alles, was der Kurzlauf nicht erzeugt.
+      - name: Block für die Klimadaten
+        id: deblock
+        run: |
+          echo "m=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+          echo "b=$(date -u +%Y%m%d)-$(( $(date -u +%-H) / 6 ))" >> "$GITHUB_OUTPUT"
+
+      - name: Klimadaten Deutschland — schon voll gelaufen?
+        id: defull
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            public/de/stations.json
+            public/de/meta.json
+          key: de-full-v1-${{ steps.deblock.outputs.b }}
 
       - name: Klimadaten Deutschland aus dem Cache
+        if: steps.defull.outputs.cache-hit != 'true'
         uses: actions/cache@v4
         with:
           path: .cache/de-climate
-          key: de-climate-v1-${{ steps.demonth.outputs.m }}
+          key: de-climate-v1-${{ steps.deblock.outputs.m }}
           restore-keys: de-climate-v1-
 
       - name: Klimadaten Deutschland erzeugen (DWD CDC)
         id: de
         continue-on-error: true
         timeout-minutes: 20
-        run: npm run ingest:de:climate
+        run: |
+          if [[ "${{ steps.defull.outputs.cache-hit }}" == true ]]; then
+            node scripts/de-ingest-climate.mjs --today-only
+          else
+            npm run ingest:de:climate
+          fi
+
+      - name: Klimadaten Deutschland — Block als voll gelaufen merken
+        if: steps.de.outcome == 'success' && steps.defull.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            public/de/stations.json
+            public/de/meta.json
+          key: de-full-v1-${{ steps.deblock.outputs.b }}
 
       # Modellkarten: ECMWF IFS 0,25° und DWD ICON-EU/ICON-D2 → public/nwp/,
       # Wertebilder je neuestem Lauf (zusammen ~350 MB). Python, weil das GRIB2
@@ -208,15 +243,32 @@ jobs:
           key: sondes-bufr-v1-${{ steps.sondeblock.outputs.b }}
 
       # Weltweite SYNOP-Meldungen (DWD Open Data, GTS-Eingang als BUFR) →
-      # public/synop/latest.json für die Stationsebene im Globus. OHNE Cache:
-      # das ganze Fenster (~27 h, ~250 Dateien) dekodiert lokal in ~12 s.
+      # public/synop/latest.json für die Stationsebene im Globus. Dekodiert
+      # wird je BUFR-Datei einmal, der Cache (je 6-h-Block, ~11 MB) trägt die
+      # Ergebnisse weiter: ohne ihn holte jeder Lauf alle ~250 Dateien (70 s).
       # Ein Ausfall blockiert nichts — R2 behält dann den letzten Stand.
+      - name: SYNOP-Dekodierungen aus dem Cache
+        id: synop-cache
+        if: steps.nwp-deps.outcome == 'success'
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache/synop
+          key: synop-bufr-v1-${{ steps.sondeblock.outputs.b }}
+          restore-keys: synop-bufr-v1-
+
       - name: SYNOP-Meldungen übernehmen (DWD)
         id: synop
         if: steps.nwp-deps.outcome == 'success'
         continue-on-error: true
         timeout-minutes: 8
-        run: python3 -u scripts/synop-ingest.py
+        run: python3 -u scripts/synop-ingest.py 2> >(grep -v '^ECCODES ERROR' >&2)
+
+      - name: SYNOP-Dekodierungen im Cache ablegen
+        if: steps.synop.outcome == 'success' && steps.synop-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/synop
+          key: synop-bufr-v1-${{ steps.sondeblock.outputs.b }}
 
       # rclone (für scripts/upload-data.sh) VOR den Ingests, damit ECMWF gleich nach
       # seinem Ingest hochgehen kann. Feste Version mit Prüfsumme statt aus apt: ohne
@@ -528,7 +580,9 @@ jobs:
           for m in ecmwf-ifs ecmwf-hres ecmwf-hres-asia icon-d2 icon-d2-section icon-eu arome-at; do
             [[ -f "public/nwp/$m/meta.json" ]] && dirs+=("nwp/$m")
           done
-          [[ "${{ steps.de.outcome }}" == success ]] && dirs+=(de)
+          if [[ "${{ steps.de.outcome }}" == success ]]; then
+            [[ "${{ steps.defull.outputs.cache-hit }}" == true ]] && dirs+=(--copy de) || dirs+=(de)
+          fi
           # auch beim Cache-Treffer: rclone --checksum schreibt dann nichts,
           # holt aber einen früher gescheiterten Upload nach
           [[ "${{ steps.mos.outcome }}" == success || "${{ steps.moscache.outputs.cache-hit }}" == true ]] && dirs+=(mos/forecast)
