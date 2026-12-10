@@ -22,7 +22,10 @@
   kein Lauf), gerechnet unter einer Sperre gegen Bereitschaft und
   Deckelschalter (geweckt mit geschlossenem Deckel legt logind ihn sonst nach
   ~30 s wieder schlafen), danach zurück in die Bereitschaft — nur wenn der
-  Timer geweckt hat und die Sitzung gesperrt ist (`LockedHint`)) und von dort SELBST nach R2 geladen
+  Timer geweckt hat, die Sitzung gesperrt ist (`LockedHint`) und KEINE blockierende
+  Sperre besteht (`systemctl suspend --check-inhibitors=yes`, seit 2026-12-10: als root ohne
+  Terminal ignorierte systemctl sonst die Sperre von `claude remote-control`, und die
+  Fernsitzung riss nach dem Lauf ab)) und von dort SELBST nach R2 geladen
   (`scripts/varda-cron.sh` → `upload-data.sh nwp/varda`, Zugangsdaten in
   `~/.config/meteojunkie/varda.env`) — GitHub Actions hat keine GPU, und der
   Deploy fasst `nwp/varda` nicht an (seine Liste nennt die Modelle einzeln).

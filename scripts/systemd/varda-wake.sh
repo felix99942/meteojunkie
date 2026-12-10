@@ -47,8 +47,16 @@ if [[ "${2:-}" != --inner ]]; then
   locked=yes
   [[ -n "$sid" ]] && locked=$(loginctl show-session "$sid" -p LockedHint --value)
   if [[ $woke == yes && $locked == yes ]]; then
-    log "zurück in die Bereitschaft"
-    systemctl suspend
+    # --check-inhibitors=yes: ohne Terminal ignoriert systemctl als root sonst JEDE
+    # blockierende Sperre. So legte es am 2026-12-10 den Laptop schlafen, obwohl
+    # „claude remote-control" eine hielt — die Fernsitzung riss ab. Wer eine
+    # Sperre hält (Remote Control, ein laufender Download …), bleibt jetzt wach.
+    if systemctl suspend --check-inhibitors=yes; then
+      log "zurück in die Bereitschaft"
+    else
+      log "bleibt wach: eine Sperre gegen die Bereitschaft ist aktiv"
+      systemd-inhibit --list --no-pager --no-legend 2>/dev/null | awk '$NF == "block" && /sleep/' | sed 's/^/[varda-wake]   /'
+    fi
   else
     log "bleibt wach (geweckt: $woke, gesperrt: $locked)"
   fi
