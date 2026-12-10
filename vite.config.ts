@@ -1,5 +1,5 @@
 import { execSync } from 'node:child_process'
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { gridProxyPlugin } from './server/plugin.ts'
 
@@ -42,9 +42,23 @@ function buildInfo(): { commit: string; date: string; dirty: boolean } {
 // Deploy-Workflow setzt VITE_BASE entsprechend.
 const build = buildInfo()
 
+/**
+ * `build.json` neben der App: der eingebaute Commit. Die offene Seite fragt ihn alle paar
+ * Minuten ab und lädt neu, sobald ein neuer Stand ausgeliefert ist (`lib/staleReload.ts`).
+ */
+function buildJsonPlugin(): Plugin {
+  return {
+    name: 'build-json',
+    apply: 'build',
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'build.json', source: JSON.stringify({ commit: build.commit, date: build.date }) })
+    },
+  }
+}
+
 export default defineConfig({
   base: process.env.VITE_BASE ?? '/',
-  plugins: [react(), gridProxyPlugin()],
+  plugins: [react(), gridProxyPlugin(), buildJsonPlugin()],
   // Flugwetter: lokal dieselbe Weiterleitung wie im Worker (worker/aviation.ts) — das
   // AWC sendet kein CORS. Hier ohne Endpunkt-Liste, der Dev-Server ist nur lokal.
   server: {

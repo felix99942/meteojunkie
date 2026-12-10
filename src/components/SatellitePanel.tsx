@@ -55,6 +55,7 @@ import {
   SAT_TILE_SIZE,
   TILE_MIN_ZOOM,
   satelliteTilePath,
+  SATELLITE_PRODUCTS,
 } from '../config/satellite'
 import { SAT_TILE_PROTOCOL, registerSatTileProtocol } from '../render/satTileProtocol'
 import { nearestFrame, type TimeExtent } from '../config/wmsTime'
@@ -69,6 +70,10 @@ import {
 } from '../render/basemap'
 import { addWorldLabels } from '../render/worldLabels'
 import { GroundAttribution } from './Attribution'
+import { takeResume, useResume } from '../lib/resume'
+
+const isProductId = (v: unknown): v is string =>
+  typeof v === 'string' && (v === WORLD_IR_ID || SATELLITE_PRODUCTS.some((p) => p.id === v))
 
 const SAT_SOURCE_ID = 'satellite'
 const SAT_LAYER_ID = 'satellite'
@@ -175,7 +180,9 @@ function frameLabel(time: number, latest: number): string {
  * Ansicht (`CloudTopWorld`). Alle übrigen Produkte sind ein Bild über eine feste Fläche.
  */
 export function SatellitePanel() {
-  const [productId, setProductId] = useState(DEFAULT_SATELLITE_PRODUCT.id)
+  // Produkt übersteht ein automatisches Neuladen (`lib/resume.ts`); unbekannte Kennungen fallen zurück
+  const [productId, setProductId] = useState(() => takeResume('satellite.product', isProductId) ?? DEFAULT_SATELLITE_PRODUCT.id)
+  useResume('satellite.product', productId)
   if (productId === WORLD_IR_ID) return <CloudTopWorld select={<ProductSelect value={productId} onChange={setProductId} />} />
   return <RegionalSatellite productId={productId} setProductId={setProductId} />
 }

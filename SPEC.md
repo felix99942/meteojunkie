@@ -366,7 +366,8 @@ Zeitklick im Ensemble-Panel lesen alle dieselbe Funktion.
 
 **Bekannte Einschränkung:** Das Zeitraster ist session-fixiert. Bleibt der Tab
 über Mitternacht UTC offen, passt das Fenster nicht mehr zum aktuellen Lauf.
-Bisher nicht behandelt.
+Seit 2026-12-10 behandelt durch ein automatisches Neuladen im ruhigen Moment
+(Tab im Hintergrund oder 10 min ohne Eingabe), das die Einstellungen mitnimmt.
 
 ---
 
@@ -492,6 +493,5 @@ Horizontbehandlung).
 - Farbskalen-Wertebereiche festlegen (§11)
 - **Attribution:** Die Daten stehen unter CC BY 4.0, Namensnennung ist
   Lizenzbedingung. Noch nicht in der UI umgesetzt.
-- Verhalten des session-fixierten Zeitrasters über Mitternacht UTC (§10)
 - Isolinien-Rendering statt reiner Rasterfelder
 - Persistierung der Layouts: localStorage oder JSON-Export

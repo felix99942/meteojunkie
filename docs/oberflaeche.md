@@ -143,3 +143,28 @@
   entscheidet `Panel.tsx` am Bereich, nicht mehr am Modus. Ältere Presets mit
   `mode: 'ensemble'|'profile'` werden NICHT verworfen: `restorePanel` lädt sie
   als Meteogramm und sagt es im `presetWarning`.
+
+- **Automatisches Neuladen einer veralteten Seite** (seit 2026-12-10, auf Wunsch:
+  Laptops bleiben mit meteojunkie offen stehen; `lib/staleReload.ts` mit Tests,
+  `lib/resume.ts`). Veraltet ist die Seite bei (1) neuem ausgeliefertem Stand —
+  `build.json` (vom Vite-Plugin `buildJsonPlugin` neben die App gelegt, alle
+  10 min mit `no-store` abgefragt) nennt einen anderen Commit als den eingebauten;
+  (2) neuem UTC-Tag — das Zeitraster ist beim Laden fixiert (SPEC §10); (3) Alter
+  über 6 h, fängt alles, was eigene Abfrage-Takte nach einer Bereitschaft
+  verpassen. **Neu geladen wird nur im ruhigen Moment**: Tab im Hintergrund oder
+  10 min ohne Eingabe (Zeiger, Tasten, Rad) — wer daran arbeitet, wird nie
+  unterbrochen. Höchstens einmal je 30 min (Schutz vor einer Schleife, falls ein
+  gecachter alter Stand ankommt). Im Entwicklungsserver aus.
+  **Einstellungen überstehen es**: unmittelbar vor dem Neuladen schreibt
+  `saveResume()` alle angemeldeten Werte in den `sessionStorage` (nur dieser
+  Tab), der Start liest sie EINMAL und löscht sie. Ein Neuladen von Hand fängt
+  bewusst weiter frisch an. Gerettet werden: Bereich (`view`), aus dem
+  Workbench-Store Ort, Domain, Panels, Layouts und Sync-Stand (NICHT die Zeit —
+  der Cursor steht danach auf „jetzt"), auf der Modellkarte Modell, Ausschnitt,
+  Größe, Isolinien, Partikel, Fiedern, Topografie, im Satellitenbereich das
+  Produkt. Andere Bereiche fangen nach dem Neuladen mit ihren Vorgaben an;
+  nachrüsten mit `useState(() => takeResume(key, prüfer) ?? VORGABE)` plus
+  `useResume(key, wert)` — der Prüfer verwirft Kennungen, die es im neuen Stand
+  nicht mehr gibt. Geprüft im gebauten Stand mit vorgespulter Uhr: gleicher
+  Stand → kein Neuladen; neuer Stand → Neuladen beim nächsten Takt, Modellkarte
+  danach unverändert (IFS 9 km, T 500 hPa).

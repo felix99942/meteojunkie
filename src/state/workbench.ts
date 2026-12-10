@@ -27,6 +27,7 @@
 // ausgeblendete Panels rendern nicht und fetchen deshalb nichts
 // (SPEC §1 — API-Sparsamkeit).
 
+import { registerResume, takeResume } from '../lib/resume'
 import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { DOMAIN_PRESETS, type DomainPreset } from '../config/domains'
@@ -560,4 +561,50 @@ export function useEffectivePanel(index: number): PanelConfig {
       }
     }),
   )
+}
+
+// --- Automatisches Neuladen (`lib/staleReload.ts`, `lib/resume.ts`) -----------
+// Gerettet werden Ort, Domain, Panels, Layouts und Sync-Stand — NICHT die Zeit: nach dem
+// Neuladen steht der Cursor wieder auf „jetzt" (das Zeitraster ist neu, oft ist es ein
+// neuer Tag), auch die panel-lokale Zeit.
+const RESUME_FIELDS = [
+  'domain',
+  'lockedLocation',
+  'panels',
+  'layouts',
+  'profileMapWidth',
+  'soundingSource',
+  'sharedModels',
+  'sharedModelSlots',
+  'sharedMapModel',
+  'sharedView',
+  'parSyncSource',
+] as const satisfies readonly (keyof WorkbenchStore)[]
+
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+
+{
+  const saved = takeResume('workbench', isRecord)
+  if (saved) {
+    const cur = useWorkbench.getState()
+    const patch: Partial<WorkbenchStore> = {}
+    for (const f of RESUME_FIELDS) {
+      if (!(f in saved)) continue
+      const v = saved[f]
+      // nur Werte derselben Gestalt übernehmen — ein anderer Stand der App kann Felder umgebaut haben
+      const same = Array.isArray(cur[f]) ? Array.isArray(v) : v === null || cur[f] === null || typeof v === typeof cur[f]
+      if (same) (patch as Record<string, unknown>)[f] = v
+    }
+    if (Array.isArray(patch.panels)) {
+      patch.panels =
+        patch.panels.length === cur.panels.length
+          ? patch.panels.map((p, i) => ({ ...cur.panels[i], ...p, localTime: INITIAL_CURSOR }))
+          : cur.panels
+    }
+    useWorkbench.setState(patch)
+  }
+  registerResume('workbench', () => {
+    const s = useWorkbench.getState()
+    return Object.fromEntries(RESUME_FIELDS.map((f) => [f, s[f]]))
+  })
 }

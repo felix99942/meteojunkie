@@ -454,7 +454,9 @@ export function Impressum() {
           <p>
             Zur Schonung der fremden Schnittstellen legt die Anwendung abgerufene Daten lokal
             ab: bereits geholte Felder, Messreihen und vergangene Modellläufe in der{' '}
-            <code>IndexedDB</code>, gespeicherte Panel-Vorlagen im <code>localStorage</code>.
+            <code>IndexedDB</code>, gespeicherte Panel-Vorlagen im <code>localStorage</code>. Lädt sich eine lange offene
+            Seite selbst neu, um aktuell zu bleiben, merkt sie sich die gewählten Einstellungen
+            dafür kurz im <code>sessionStorage</code> des Tabs und löscht sie gleich danach wieder.
             Diese Speicherung ist unbedingt erforderlich, um den ausdrücklich gewünschten
             Dienst bereitzustellen — ohne sie würde jeder Handgriff die Kontingente der
             Datenanbieter erneut belasten — und daher nach § 25 Abs 2 Nr. 2 TDDDG nicht

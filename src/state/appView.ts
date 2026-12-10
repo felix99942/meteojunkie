@@ -19,6 +19,7 @@
 // Klimakarte, nur `lockedLocation` wird geteilt (siehe ClassicMeteogram).
 
 import { create } from 'zustand'
+import { registerResume, takeResume } from '../lib/resume'
 
 // 'classic' statt 'meteogram': PanelConfig.mode kennt bereits ein 'meteogram'
 // (Panel-MODUS: Linienchart vs. Karte, siehe workbench.ts) — ein zweites,
@@ -151,6 +152,13 @@ interface AppViewStore {
   setView: (view: AppView) => void
 }
 
+/** Nach einem automatischen Neuladen derselbe Bereich wie vorher (`lib/resume.ts`). */
+const isView = (v: unknown): v is AppView => typeof v === 'string' && v !== 'impressum' && v.length < 40
+function initialView(): AppView {
+  if (typeof window === 'undefined') return 'home'
+  return takeResume('view', isView) ?? viewFromPath(window.location.pathname, basePath())
+}
+
 export const useAppView = create<AppViewStore>((set) => ({
   /**
    * Startbereich: die Startseite (seit 2026-11-02). Davor das klassische
@@ -159,9 +167,11 @@ export const useAppView = create<AppViewStore>((set) => ({
    * die Navigation gar nicht mehr zeigt (`POINT_FORECASTS_ENABLED`). „Wie
    * man's kennt" ist ohnehin der bessere erste Blick.
    */
-  view: typeof window === 'undefined' ? 'home' : viewFromPath(window.location.pathname, basePath()),
+  view: initialView(),
   setView: (view) => {
     syncPath(view)
     set({ view })
   },
 }))
+
+registerResume('view', () => useAppView.getState().view)

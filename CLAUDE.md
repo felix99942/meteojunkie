@@ -524,8 +524,12 @@ npm run preview   # gebautes dist/ servieren
   weitere multipliziert die Cache-Kombinatorik und verhindert, dass der Cache
   je warm wird. Keine Domains ergänzen, ohne dass die SPEC das hergibt.
 - **Zeitraster ist session-fixiert** (Start = heute 00:00 UTC beim Laden).
-  Bleibt der Tab über Mitternacht UTC offen, passt das Fenster nicht mehr zum
-  aktuellen Lauf — bekannte, bisher unbehandelte Einschränkung (SPEC §10).
+  Seit 2026-12-10 lädt eine veraltete Seite deshalb SELBST neu — neuer
+  UTC-Tag, neuer ausgelieferter Stand (`build.json`) oder älter als 6 h —,
+  aber nur im ruhigen Moment, und Bereich/Panels/Ort/Modellkarte überstehen
+  das (`lib/staleReload.ts`, `lib/resume.ts`, Einzelheiten in
+  `docs/oberflaeche.md`). Neue Bereichs-Einstellungen, die das überstehen
+  sollen: `useState(() => takeResume(…) ?? VORGABE)` + `useResume(…)`.
 - **Rate-Limit**: Open-Meteo gewichtet nach Locations, Variablen (in
   Bruchteilen, Größenordnung „~10 Variablen ≈ 1 Call“), Modellen und
   Zeitraum (600/min, 5.000/h, 10.000/Tag) — ein Gitter zählt ~ Punktzahl,

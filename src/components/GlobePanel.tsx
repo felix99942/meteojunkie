@@ -99,6 +99,13 @@ import { loadNews } from '../api/newsData'
 import { allNews, peakMs, type NewsDoc, type NewsEvent } from '../config/news'
 import { NewsTicker, WeatherNewsPanel } from './WeatherNews'
 import { useNewsMarkers } from './useNewsMarkers'
+import { isBoolean, takeResume, useResume } from '../lib/resume'
+
+const isGlobeModelId = (v: unknown): v is GlobeModelId => typeof v === 'string' && GLOBE_MODELS.some((m) => m.id === v)
+const isGlobeViewId = (v: unknown): v is GlobeViewId => typeof v === 'string' && GLOBE_VIEWS.some((w) => w.id === v)
+const isGlobeVarId = (v: unknown): v is GlobeVarId => typeof v === 'string' && GLOBE_VARIABLES.some((g) => g.id === v)
+const isContours = (v: unknown): v is Record<ContourId, boolean> =>
+  !!v && typeof v === 'object' && (['msl', 'gh500', 'gh300', 'wind300'] as const).every((k) => typeof (v as Record<string, unknown>)[k] === 'boolean')
 
 const FIELD_SOURCE = 'globe-field'
 const FIELD_LAYER = 'globe-field'
@@ -199,10 +206,11 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
   const mapRef = useRef<maplibregl.Map | null>(null)
   const [mapReady, setMapReady] = useState(false)
 
-  const [modelId, setModelId] = useState<GlobeModelId>(DEFAULT_GLOBE_MODEL)
-  const [viewId, setViewId] = useState<GlobeViewId>('globe')
+  // Modell, Ausschnitt, Größe und Ebenen überstehen ein automatisches Neuladen (`lib/resume.ts`)
+  const [modelId, setModelId] = useState<GlobeModelId>(() => takeResume('globe.model', isGlobeModelId) ?? DEFAULT_GLOBE_MODEL)
+  const [viewId, setViewId] = useState<GlobeViewId>(() => takeResume('globe.view', isGlobeViewId) ?? 'globe')
   const [metas, setMetas] = useState<Partial<Record<GlobeModelId, MetaState>>>({})
-  const [varId, setVarId] = useState<GlobeVarId>(DEFAULT_GLOBE_VARIABLE)
+  const [varId, setVarId] = useState<GlobeVarId>(() => takeResume('globe.var', isGlobeVarId) ?? DEFAULT_GLOBE_VARIABLE)
   /** Gewählte GÜLTIGKEITSZEIT, nicht der Index — überlebt Modell- und Größenwechsel. */
   const [targetMs, setTargetMs] = useState<number>(() => Date.now())
   const [playing, setPlaying] = useState(false)
@@ -216,18 +224,28 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
   const [fieldError, setFieldError] = useState<string | null>(null)
   const [readout, setReadout] = useState<{ lat: number; lon: number } | null>(null)
   /** Isolinien als eigene Ebenen über JEDER Größe — Isobaren sind die Vorgabe. */
-  const [contours, setContours] = useState<Record<ContourId, boolean>>({ msl: true, gh500: false, gh300: true, wind300: true })
+  const [contours, setContours] = useState<Record<ContourId, boolean>>(
+    () => takeResume('globe.contours', isContours) ?? { msl: true, gh500: false, gh300: true, wind300: true },
+  )
   /** Die Linienarten, die zur gewählten Größe gehören (Höhenwind: 300 statt 500 hPa) */
   /**
    * Windpartikel (10-m-Wind `uv10` als Bewegung) — eingeschaltet, sobald Wind
    * oder Böen gewählt werden. IMMER der Wind, auch über den Wellengrößen: ein
    * eigener Wellenlauf (Gruppengeschwindigkeit) war auf Wunsch wieder raus.
    */
-  const [particles, setParticles] = useState(false)
+  const [particles, setParticles] = useState(() => takeResume('globe.particles', isBoolean) ?? false)
   /** Windfiedern 300 hPa (Regionalmodelle) — Vorgabe beim Wechsel auf den Höhenwind */
-  const [barbs, setBarbs] = useState(false)
+  const [barbs, setBarbs] = useState(() => takeResume('globe.barbs', isBoolean) ?? false)
   /** Topografie als Schummerung über dem Feld, zum Abschalten */
-  const [topo, setTopo] = useState(true)
+  const [topo, setTopo] = useState(() => takeResume('globe.topo', isBoolean) ?? true)
+
+  useResume('globe.model', modelId)
+  useResume('globe.view', viewId)
+  useResume('globe.var', varId)
+  useResume('globe.contours', contours)
+  useResume('globe.particles', particles)
+  useResume('globe.barbs', barbs)
+  useResume('globe.topo', topo)
 
   const model = getGlobeModel(modelId)
   const view = GLOBE_VIEWS.find((v) => v.id === viewId) ?? GLOBE_VIEWS[0]
