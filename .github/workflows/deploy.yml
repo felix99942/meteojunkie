@@ -207,6 +207,17 @@ jobs:
           path: .cache/sondes
           key: sondes-bufr-v1-${{ steps.sondeblock.outputs.b }}
 
+      # Weltweite SYNOP-Meldungen (DWD Open Data, GTS-Eingang als BUFR) →
+      # public/synop/latest.json für die Stationsebene im Globus. OHNE Cache:
+      # das ganze Fenster (~27 h, ~250 Dateien) dekodiert lokal in ~12 s.
+      # Ein Ausfall blockiert nichts — R2 behält dann den letzten Stand.
+      - name: SYNOP-Meldungen übernehmen (DWD)
+        id: synop
+        if: steps.nwp-deps.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 8
+        run: python3 -u scripts/synop-ingest.py
+
       # rclone (für scripts/upload-data.sh) VOR den Ingests, damit ECMWF gleich nach
       # seinem Ingest hochgehen kann. Feste Version mit Prüfsumme statt aus apt: ohne
       # `apt-get update` fand der Runner das Paket nicht (erster Lauf 2026-10-28
@@ -522,6 +533,7 @@ jobs:
           # holt aber einen früher gescheiterten Upload nach
           [[ "${{ steps.mos.outcome }}" == success || "${{ steps.moscache.outputs.cache-hit }}" == true ]] && dirs+=(mos/forecast)
           [[ "${{ steps.sondes.outcome }}" == success ]] && dirs+=(sondes)
+          [[ "${{ steps.synop.outcome }}" == success ]] && dirs+=(synop)
           # Nur KOPIEREN: gdacs.json entsteht nur bei erreichbarem GDACS und soll in R2 stehen bleiben
           [[ "${{ steps.news.outcome }}" == success ]] && dirs+=(--copy news)
           # Punktwerte für die Verifikation (C-LAEF): nur KOPIEREN — in R2
@@ -536,5 +548,5 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          rm -rf dist/nwp dist/de dist/mos/forecast dist/sondes dist/verify
+          rm -rf dist/nwp dist/de dist/mos/forecast dist/sondes dist/synop dist/verify
           npx --yes wrangler@4.148.0 deploy

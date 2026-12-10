@@ -1147,3 +1147,54 @@ R2-Schreibvorgänge am Tag, ~20.000 im Monat** (~1 % des Bestands), 150–370 KB
 Der Ellrod-Index liegt auf 0,25° höher als Ellrods Schwellen (4/8/12) für grobe Gitter
 (gemessen: Median 2, 9 % der Erde ≥ 8, 1 % ≥ 20) — die Skala beginnt deshalb bei 6 und
 ist NICHT gegen Pilotenmeldungen geeicht.
+
+## Stationsebene: weltweite SYNOP-Meldungen (2026-12-10, auf Wunsch)
+
+Haken „Stationen" im Globus (nicht in Alpen 3D), darunter die Messgröße:
+Stationsmodell (Bedeckung im Kreis, Fieder, T links oben, Td links unten,
+Wetter links, Druck rechts oben), Temperatur, Taupunkt, Luftdruck, Wind,
+Böen, Niederschlag 1/6/24 h, Bedeckung, Sicht, Schneehöhe, Wetter. Zeiger auf
+eine Station zeigt die ganze Meldung (`SynopPopup`). Die Ebene ist
+UNABHÄNGIG von der Zeit des Modellfelds — sie zeigt immer die neuesten
+Meldungen. Haken und Größe überstehen das automatische Neuladen
+(`globe.synop`, `globe.synopParam`).
+
+**Quelle** (gemessen 2026-12-10): DWD Open Data
+`weather/weather_reports/synoptic/international/`, der GTS-Eingang als BUFR,
+alle 5 min eine Datei, ~20 h vorgehalten. Zum Haupttermin ~3.900 Stationen,
+stündlich dazwischen ~1.950; mit dem 6-h-Fenster des Ingests ~4.300
+(Europa 2.200, Asien 1.570, Südamerika 260, Ozeanien 130, Afrika 110,
+Nordamerika ~20 — USA/Kanada melden praktisch kein SYNOP, ihre METAR stehen
+im Flugwetter). Ingest `scripts/synop-ingest.py` im Deploy (ohne Cache, das
+ganze Fenster dekodiert lokal in ~12 s), Ausgabe `synop/latest.json`
+(~550 KB, gzip ~100 KB), R2-Präfix `synop/`, `max-age=60` über die
+`latest.json`-Regel des Workers. Frisch ist die Ebene also so oft, wie der
+Deploy läuft (stündlich, von GitHub gedrosselt).
+
+**Ingest-Fallen:** ~65 verschiedene Vorlagen — die Ränge (`#2#…`) bedeuten
+je Vorlage etwas anderes; gelesen wird der Reihe nach, der Zeitraum einer
+Niederschlagssumme oder Böe ist der VORANGEHENDE `timePeriod` (Einheit h oder
+min am Schlüssel). Unkomprimierte Mehrfach-Subsets beginnen je mit
+`blockNumber`, komprimierte liefern Felder je Schlüssel. ~0,2 % kaputte
+Meldungen werden übersprungen. Je Station gilt die neueste Meldung der
+letzten 6 h; Niederschlagssummen je Zeitraum aus der NEUESTEN Meldung, die
+ihn enthält, mit eigener Endzeit (6/12/24 h stehen meist nur in den
+Hauptterminen — die Anzeige sagt „bis 06:00 UTC"). Böe: der Zeitraum, der
+einer Stunde am nächsten kommt.
+
+**Wetterschlüssel:** 0–99 nach Tafel 4677 (Beobachter), 100–199 nach 4680
+(Automat, +100) — dieselbe Zahl bedeutet in beiden Tafeln anderes
+(45 Nebel vs. 145 Schnee). `synopWxCode` übersetzt in die WMO-Codes der
+vorhandenen Symbole (`config/synop.ts`, Tests in `synop.test.ts`).
+
+**Ausdünnung an der Karte** (`thinStations`): Zellen in festen
+Gradvielfachen, Größe in Zweierpotenzen gestuft, je Zelle gewinnt der feste
+Rang (Hash der Stations-ID) — beim Drehen bleibt die Auswahl stehen, sie
+ändert sich nur beim Zoomen. Meldungen älter als 2½ h sind blasser. Auf der
+Kugel fällt weg, was mehr als 62° vom Blickpunkt liegt (wie die Fiedern).
+
+**Offen:** NOAA/NWS verteilt dieselben Meldungen als Text (FM-12,
+`tgftp.nws.noaa.gov/SL.us008001/DF.an/DC.sflnd/DS.synop/`, 12 UTC ~5.200
+Stationen, Lagen aus `nsd_bbsss.txt`) — vor allem in Afrika (~390 statt
+~110) und Mittelamerika deutlich dichter. Als Ergänzung möglich, braucht
+einen FM-12-Leser.

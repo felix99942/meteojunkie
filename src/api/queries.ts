@@ -27,6 +27,8 @@ import { MOCK_MODE } from './mock'
 import { getModel } from '../config/models'
 import { supportsPressureLevels } from '../config/levels'
 import type { LatLon } from '../state/workbench'
+import { loadSynop } from './synop'
+import type { SynopData } from '../config/synop'
 
 export const SERIES_STALE_TIME_MS = 30 * 60 * 1000 // 30 min
 export const SERIES_GC_TIME_MS = 6 * 60 * 60 * 1000 // 6 h
@@ -254,6 +256,22 @@ export function useSondeIndex(): UseQueryResult<SondeIndex | null> {
     queryKey: ['sondes', 'index'],
     queryFn: loadSondeIndex,
     staleTime: 60 * 60 * 1000,
+    gcTime: SERIES_GC_TIME_MS,
+  })
+}
+
+/**
+ * Weltweite SYNOP-Meldungen der Stationsebene im Globus. Der Ingest läuft mit
+ * dem Deploy (stündlich), alle 10 min nachsehen genügt; geholt wird nur,
+ * solange die Ebene an ist.
+ */
+export function useSynop(enabled: boolean): UseQueryResult<SynopData | null> {
+  return useQuery({
+    queryKey: ['synop', 'latest'],
+    queryFn: loadSynop,
+    enabled,
+    staleTime: 10 * 60 * 1000,
+    refetchInterval: enabled ? 10 * 60 * 1000 : false,
     gcTime: SERIES_GC_TIME_MS,
   })
 }

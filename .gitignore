@@ -31,6 +31,7 @@ public/mos/forecast/
 
 # Radiosonden-Aufstiege: ebenfalls im Deploy erzeugt (scripts/sonde-ingest.mjs)
 public/sondes/
+public/synop/
 
 # Modellkarten (ECMWF IFS, ICON-EU, ICON-D2): Wertebilder, im Deploy erzeugt
 # (scripts/ecmwf-ingest.py, scripts/icon-ingest.py), zusammen ~350 MB

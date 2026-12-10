@@ -45,6 +45,11 @@ import { runLabel, validLabel } from '../config/globeFormat'
 import { TimeSlider } from './TimeSlider'
 import { WindParticles } from '../render/windParticles'
 import { WindBarbs } from '../render/windBarbs'
+import { SynopLayer } from '../render/synopLayer'
+import { SynopPopup } from './SynopPopup'
+import { isSynopParamId, SYNOP_PARAMS } from '../config/synop'
+import type { SynopParamId, SynopStation } from '../config/synop'
+import { useSynop } from '../api/queries'
 import { starTileDataUrl } from '../render/starfield'
 import { globeFieldSource, loadGlobeField, loadGlobeMeta, prefetchGlobeField, setGlobeMeta } from '../api/globeData'
 import {
@@ -246,6 +251,12 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
   useResume('globe.particles', particles)
   useResume('globe.barbs', barbs)
   useResume('globe.topo', topo)
+  // Stationsebene: weltweite SYNOP-Meldungen
+  const [synopOn, setSynopOn] = useState(() => takeResume('globe.synop', isBoolean) ?? false)
+  const [synopParam, setSynopParam] = useState<SynopParamId>(() => takeResume('globe.synopParam', isSynopParamId) ?? 'model')
+  useResume('globe.synop', synopOn)
+  useResume('globe.synopParam', synopParam)
+  const synop = useSynop(synopOn)
 
   const model = getGlobeModel(modelId)
   const view = GLOBE_VIEWS.find((v) => v.id === viewId) ?? GLOBE_VIEWS[0]
@@ -806,6 +817,36 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
     }
   }, [mapReady, showBarbs, meta, modelId, particleVar, uvStep])
 
+  // Stationsebene (SYNOP)
+  const synopRef = useRef<SynopLayer | null>(null)
+  const [synopHover, setSynopHover] = useState<{ s: SynopStation; x: number; y: number } | null>(null)
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapReady) return
+    const layer = new SynopLayer(map)
+    synopRef.current = layer
+    const move = (e: maplibregl.MapMouseEvent) => {
+      const s = layer.stationAt(e.point.x, e.point.y)
+      setSynopHover(s ? { s, x: e.point.x, y: e.point.y } : null)
+    }
+    const leave = () => setSynopHover(null)
+    map.on('mousemove', move)
+    map.on('movestart', leave)
+    map.getCanvas().addEventListener('mouseleave', leave)
+    return () => {
+      map.off('mousemove', move)
+      map.off('movestart', leave)
+      map.getCanvas().removeEventListener('mouseleave', leave)
+      layer.destroy()
+      synopRef.current = null
+    }
+  }, [mapReady])
+  const synopStations = synopOn && !relief ? (synop.data?.stations ?? null) : null
+  useEffect(() => {
+    synopRef.current?.set(synopStations, synopParam)
+    if (!synopStations) setSynopHover(null)
+  }, [mapReady, synopStations, synopParam])
+
   // Aktuelles Feld für die Werteanzeige + Vorladen der nächsten Schritte
   useEffect(() => {
     if (!meta || step == null) return
@@ -1226,6 +1267,15 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
           </>
         )}
         <div className="radar-container" ref={containerRef} />
+        {synopHover && (
+          <SynopPopup
+            s={synopHover.s}
+            x={synopHover.x}
+            y={synopHover.y}
+            width={containerRef.current?.clientWidth ?? 0}
+            height={containerRef.current?.clientHeight ?? 0}
+          />
+        )}
         {newsOpen && news && <NewsTicker doc={news} onShowEvent={selectNews} />}
         {newsOpen && (
           <WeatherNewsPanel
@@ -1379,6 +1429,32 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
                 />{' '}
                 Windfiedern
               </label>
+            )}
+            <label
+              className="globe-layer"
+              title="Gemessene Werte der Wetterstationen weltweit (SYNOP, über das GTS beim Deutschen Wetterdienst): je Station die neueste Meldung der letzten sechs Stunden, ältere als 2½ h blasser. Unabhängig von der Zeit des Modellfelds. Zeiger auf eine Station zeigt die ganze Meldung."
+            >
+              <input type="checkbox" checked={synopOn && !relief} disabled={relief} onChange={(e) => setSynopOn(e.target.checked)} /> Stationen
+            </label>
+            {synopOn && !relief && (
+              <div className="globe-synop">
+                <select value={synopParam} onChange={(e) => setSynopParam(e.target.value as SynopParamId)} aria-label="Messgröße der Stationen">
+                  {SYNOP_PARAMS.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.label}
+                    </option>
+                  ))}
+                </select>
+                <span>
+                  {synop.isLoading
+                    ? 'Meldungen werden geladen …'
+                    : synop.data
+                      ? `${synop.data.stations.length.toLocaleString('de-DE')} Stationen · Stand ${synop.data.generated.slice(11, 16)} UTC`
+                      : synop.isError
+                        ? 'Meldungen nicht ladbar'
+                        : 'keine Meldungen vorhanden'}
+                </span>
+              </div>
             )}
             <label
               className="globe-layer"
@@ -1611,6 +1687,16 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
               SRTM, GMTED2010, ETOPO1 u. a.
             </a>
             ).
+          </>
+        )}
+        {synopStations && (
+          <>
+            {' '}
+            Stationen: SYNOP-Meldungen der Wetterdienste über das GTS, bezogen von{' '}
+            <a href="https://opendata.dwd.de/weather/weather_reports/synoptic/international/" target="_blank" rel="noreferrer">
+              DWD Open Data
+            </a>{' '}
+            (Deutscher Wetterdienst).
           </>
         )}{' '}
         Rohe Modellausgabe, kein Warndienst. Zeiten in UTC.

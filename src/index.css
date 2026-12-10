@@ -7485,3 +7485,47 @@ button:focus-visible {
 .vchart figcaption .label-muted {
   font-size: 12.5px;
 }
+
+/* Stationsebene im Globus: die Meldung am Zeiger */
+.synop-popup {
+  z-index: 7;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.synop-popup .synop-popup-head {
+  display: flex;
+  flex-direction: column;
+}
+
+.synop-popup .synop-popup-head strong {
+  font-size: 14px;
+}
+
+.synop-popup table {
+  border-collapse: collapse;
+}
+
+.synop-popup td {
+  padding: 1px 0;
+  color: var(--ink-secondary);
+}
+
+.synop-popup td + td {
+  padding-left: 12px;
+  color: var(--ink);
+  text-align: right;
+}
+
+.globe-synop {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0 0 2px 26px;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.globe-synop select {
+  max-width: 170px;
+}
