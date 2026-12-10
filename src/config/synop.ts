@@ -43,6 +43,8 @@ export interface SynopStation {
   sd?: number
   /** Niederschlag: Zeitraum (h) → [mm, Ende des Zeitraums] */
   rr?: Record<string, [number, string]>
+  /** 'metar' = Flugplatzmeldung (USA, Kanada und andere Lücken ohne SYNOP) */
+  src?: 'metar'
 }
 
 export interface SynopData {

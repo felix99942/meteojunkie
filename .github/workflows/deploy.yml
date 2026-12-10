@@ -256,12 +256,31 @@ jobs:
           key: synop-bufr-v1-${{ steps.sondeblock.outputs.b }}
           restore-keys: synop-bufr-v1-
 
+      # METAR-Niederschlag (USA/Kanada): steht nur in den Meldungen der
+      # Haupttermine, die AWC-Sammeldatei hält aber nur die neueste Meldung —
+      # die Werte werden deshalb von Lauf zu Lauf gesammelt (wenige KB, je
+      # Lauf abgelegt, der jüngste Stand wird wiederhergestellt).
+      - name: METAR-Niederschlag aus dem Cache
+        if: steps.nwp-deps.outcome == 'success'
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache/metar-rr
+          key: metar-rr-v1-${{ github.run_id }}
+          restore-keys: metar-rr-v1-
+
       - name: SYNOP-Meldungen übernehmen (DWD)
         id: synop
         if: steps.nwp-deps.outcome == 'success'
         continue-on-error: true
         timeout-minutes: 8
         run: python3 -u scripts/synop-ingest.py 2> >(grep -v '^ECCODES ERROR' >&2)
+
+      - name: METAR-Niederschlag im Cache ablegen
+        if: steps.synop.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/metar-rr
+          key: metar-rr-v1-${{ github.run_id }}
 
       - name: SYNOP-Dekodierungen im Cache ablegen
         if: steps.synop.outcome == 'success' && steps.synop-cache.outputs.cache-hit != 'true'

@@ -47,7 +47,7 @@ export function SynopPopup({ s, x, y, width, height, model }: { s: SynopStation;
       <span className="synop-popup-head">
         <strong>{s.name ? nice(s.name) : `Station ${s.id}`}</strong>
         <span>
-          {s.id}
+          {s.src === 'metar' ? `METAR ${s.id}` : `SYNOP ${s.id}`}
           {s.z != null ? ` · ${s.z} m` : ''} · Meldung {hhmm(s.t)}
         </span>
       </span>

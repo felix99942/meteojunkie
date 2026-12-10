@@ -1477,7 +1477,7 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
             )}
             <label
               className="globe-layer"
-              title="Gemessene Werte der Wetterstationen weltweit (SYNOP, über das GTS beim Deutschen Wetterdienst): je Station die neueste Meldung der letzten sechs Stunden, ältere als 2½ h blasser. Unabhängig von der Zeit des Modellfelds. Zeiger auf eine Station zeigt die ganze Meldung."
+              title="Gemessene Werte der Wetterstationen weltweit (SYNOP, über das GTS beim Deutschen Wetterdienst; wo keine SYNOP-Station steht — USA, Kanada und andere Lücken — die METAR der Flugplätze): je Station die neueste Meldung der letzten sechs Stunden, ältere als 2½ h blasser. Unabhängig von der Zeit des Modellfelds. Zeiger auf eine Station zeigt die ganze Meldung."
             >
               <input
                 type="checkbox"
@@ -1766,7 +1766,11 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
             <a href="https://opendata.dwd.de/weather/weather_reports/synoptic/international/" target="_blank" rel="noreferrer">
               DWD Open Data
             </a>{' '}
-            (Deutscher Wetterdienst).
+            (Deutscher Wetterdienst); wo keine SYNOP-Station steht (USA, Kanada u. a.), METAR vom{' '}
+            <a href="https://aviationweather.gov/data/api/" target="_blank" rel="noreferrer">
+              NOAA Aviation Weather Center
+            </a>
+            .
           </>
         )}{' '}
         Rohe Modellausgabe, kein Warndienst. Zeiten in UTC.

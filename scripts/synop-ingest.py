@@ -46,6 +46,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from nwp_common import http_get  # noqa: E402
+import metar_obs  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT_DIR = ROOT / 'public' / 'synop'
@@ -244,6 +245,49 @@ def file_time(name: str) -> datetime | None:
     return datetime.strptime(m[1], '%Y%m%d%H%M%S').replace(tzinfo=timezone.utc) if m else None
 
 
+METAR_STATE = ROOT / '.cache' / 'metar-rr' / 'state.json'
+METAR_MAX_AGE_H = 3
+
+
+def add_metars(stations: list[dict], now: datetime) -> int:
+    """METAR-Stationen dort ergänzen, wo keine SYNOP-Station steht (`metar_obs`).
+    Ein Ausfall des AWC kostet nur die METAR, nie die SYNOP-Ebene."""
+    try:
+        parsed = metar_obs.parse_metars(http_get(metar_obs.METAR_URL))
+    except Exception as e:  # noqa: BLE001
+        print(f'METAR: nicht ladbar ({e}) — nur SYNOP', file=sys.stderr)
+        return 0
+    try:
+        names = metar_obs.station_names(http_get(metar_obs.STATIONS_URL))
+    except Exception:  # noqa: BLE001
+        names = {}
+    state = json.loads(METAR_STATE.read_text()) if METAR_STATE.exists() else {}
+    state = metar_obs.merge_state(state, parsed, now)
+    METAR_STATE.parent.mkdir(parents=True, exist_ok=True)
+    METAR_STATE.write_text(json.dumps(state, separators=(',', ':')))
+
+    cutoff = iso(now - timedelta(hours=METAR_MAX_AGE_H))
+    synop_ids = {s['id'] for s in stations}
+    fresh = []
+    for s, _ in parsed:
+        if s['t'] < cutoff:
+            continue
+        name, wmo = names.get(s['id'], ('', None))
+        if wmo and wmo in synop_ids:
+            continue  # dieselbe Station meldet auch SYNOP
+        if name:
+            s['name'] = name
+        e = state.get(s['id'], {})
+        if e.get('rr'):
+            s['rr'] = e['rr']
+        if e.get('sd') and 'sd' not in s:
+            s['sd'] = e['sd'][0]
+        fresh.append(s)
+    extra = metar_obs.without_synop_neighbour(fresh, stations)
+    stations.extend(extra)
+    return len(extra)
+
+
 def main() -> int:
     now = datetime.now(timezone.utc)
     listing = http_get(BASE).decode('utf-8', 'replace')
@@ -321,20 +365,22 @@ def main() -> int:
         if sid in rr:
             s['rr'] = {str(k): [v, t] for k, (t, v) in sorted(rr[sid].items())}
         stations.append(s)
+    n_synop = len(stations)
+    n_metar = add_metars(stations, now)
     stations.sort(key=lambda s: s['id'])
 
-    if len(stations) < 300:
-        print(f'SYNOP: nur {len(stations)} Stationen — Quelle prüfen, nichts geschrieben.', file=sys.stderr)
+    if n_synop < 300:
+        print(f'SYNOP: nur {n_synop} Stationen — Quelle prüfen, nichts geschrieben.', file=sys.stderr)
         return 1
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     out = {
         'generated': iso(now),
-        'source': 'Deutscher Wetterdienst, Open Data (GTS-SYNOP-Meldungen, BUFR)',
+        'source': 'Deutscher Wetterdienst, Open Data (GTS-SYNOP-Meldungen, BUFR); METAR: NOAA Aviation Weather Center',
         'stations': stations,
     }
     (OUT_DIR / 'latest.json').write_text(json.dumps(out, ensure_ascii=False, separators=(',', ':')))
     newest = max(s['t'] for s in stations)
-    print(f'SYNOP: {len(stations)} Stationen, neueste Meldung {newest} '
+    print(f'SYNOP: {n_synop} Stationen + {n_metar} METAR-Stationen ohne SYNOP in der Nähe, neueste Meldung {newest} '
           f'({len(new)} neue BUFR-Dateien, {failed} nicht ladbar, {len(names)} im Fenster)')
     return 0
 

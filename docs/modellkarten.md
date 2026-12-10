@@ -1164,8 +1164,8 @@ Meldungen. Haken und Größe überstehen das automatische Neuladen
 alle 5 min eine Datei, ~20 h vorgehalten. Zum Haupttermin ~3.900 Stationen,
 stündlich dazwischen ~1.950; mit dem 6-h-Fenster des Ingests ~4.300
 (Europa 2.200, Asien 1.570, Südamerika 260, Ozeanien 130, Afrika 110,
-Nordamerika ~20 — USA/Kanada melden praktisch kein SYNOP, ihre METAR stehen
-im Flugwetter). Ingest `scripts/synop-ingest.py` im Deploy (erster Lauf auf dem Runner 70 s für
+Nordamerika ~20 — USA/Kanada melden praktisch kein SYNOP; dort kommen
+seit 2026-12-10 die METAR dazu, s. u.). Ingest `scripts/synop-ingest.py` im Deploy (erster Lauf auf dem Runner 70 s für
 alle ~250 Dateien; seitdem Dekodier-Cache je 6-h-Block wie bei den Radiosonden), Ausgabe `synop/latest.json`
 (~550 KB, gzip ~100 KB), R2-Präfix `synop/`, `max-age=60` über die
 `latest.json`-Regel des Workers. Frisch ist die Ebene also so oft, wie der
@@ -1192,6 +1192,28 @@ Gradvielfachen, Größe in Zweierpotenzen gestuft, je Zelle gewinnt der feste
 Rang (Hash der Stations-ID) — beim Drehen bleibt die Auswahl stehen, sie
 ändert sich nur beim Zoomen. Meldungen älter als 2½ h sind blasser. Auf der
 Kugel fällt weg, was mehr als 62° vom Blickpunkt liegt (wie die Fiedern).
+
+**METAR, wo kein SYNOP steht (2026-12-10, auf Wunsch):** die USA und
+Kanada melden praktisch kein SYNOP. `scripts/metar_obs.py` (Tests
+`test_metar_obs.py`) holt die AWC-Sammeldatei `metars.cache.csv.gz` (je
+Station die neueste Meldung, ~5.300 Stationen, schon zerlegt; die Daten-API
+gibt höchstens 400 Meldungen je Abruf zurück) und die Namen aus
+`stations.cache.json.gz`, und übersetzt in dieselben Größen: kt → m/s,
+Meilen → m, Wettergruppe → Schlüssel 4677 (`metar_ww`), höchste
+Wolkenschicht → N (FEW 25, SCT 50, BKN 75, OVC/VV 100 %), Druck nur aus
+`SLP` (QNH ist nicht der Druck auf Meereshöhe — außerhalb Nordamerikas
+fehlt er deshalb meist), Böe als 10-min-Wert. Dazugenommen wird eine
+METAR-Station nur, wenn ihre WMO-Kennung nicht schon als SYNOP da ist und
+keine SYNOP-Station näher als 15 km steht. Gemessen 16:20 UTC: 4.333 SYNOP +
+4.393 METAR (Nordamerika 3.170, Europa/Afrika 650, Asien/Ozeanien 290,
+Südamerika 280). **Niederschlag** steht nur in den RMK nordamerikanischer
+METAR (`Prrrr` 1 h, `6RRRR` 3 h bzw. um 00/06/12/18 6 h, `7RRRR` 24 h um
+12 UTC, `4/sss` Schneehöhe; die Routinemeldung um :53 gilt für die volle
+Stunde danach). Weil die Sammeldatei nur die neueste Meldung hält, sammelt
+der Ingest diese Werte von Lauf zu Lauf in `.cache/metar-rr/state.json`
+(Actions-Cache je Lauf, wenige KB) — wird ein Haupttermin zwischen zwei
+Deploys verpasst, fehlt seine Summe. Im Popup steht „METAR KJFK" statt
+„SYNOP 11035".
 
 **Modellfeld darunter (2026-12-10, auf Wunsch):** beim Einschalten der
 Ebene und beim Wechsel der Messgröße springt die Karte auf das passende
