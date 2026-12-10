@@ -160,9 +160,13 @@
   Tab), der Start liest sie EINMAL und löscht sie. Ein Neuladen von Hand fängt
   bewusst weiter frisch an. Gerettet werden: Bereich (`view`), aus dem
   Workbench-Store Ort, Domain, Panels, Layouts und Sync-Stand (NICHT die Zeit —
-  der Cursor steht danach auf „jetzt"), auf der Modellkarte Modell, Ausschnitt,
-  Größe, Isolinien, Partikel, Fiedern, Topografie, im Satellitenbereich das
-  Produkt. Andere Bereiche fangen nach dem Neuladen mit ihren Vorgaben an;
+  der Cursor steht danach auf „jetzt"), auf der Modellkarte die Ansicht
+  (Globus/4/6 Panels), im Globus Modell, Ausschnitt, Größe, Isolinien,
+  Partikel, Fiedern, Topografie, in der Panel-Ansicht Panels, Kopplung,
+  Region, Ausschnitt je Panel, „Zahlen" und das aktive Preset (gerettet wie ein
+  Preset über `makePreset`/`parsePresets`, seit 2026-12-10 nachgerüstet — vorher
+  sprang ein 4er-Bildschirm nach dem Neuladen auf den Globus zurück), im
+  Satellitenbereich das Produkt. Andere Bereiche fangen nach dem Neuladen mit ihren Vorgaben an;
   nachrüsten mit `useState(() => takeResume(key, prüfer) ?? VORGABE)` plus
   `useResume(key, wert)` — der Prüfer verwirft Kennungen, die es im neuen Stand
   nicht mehr gibt. Geprüft im gebauten Stand mit vorgespulter Uhr: gleicher

@@ -44,6 +44,9 @@ import { runLabel, validLabel } from '../config/globeFormat'
 import { TimeSlider } from './TimeSlider'
 import { globalKeyAllowed } from '../lib/globalKeys'
 import { downloadText } from '../lib/download'
+import { isBoolean, isString, registerResume, takeResume, useResume } from '../lib/resume'
+
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 
 type MetaState = { meta: GlobeMeta } | { error: string }
 
@@ -74,8 +77,20 @@ export function GlobeMultiPanel({
   // Vorgabe je Panelzahl; beim Umschalten 4 ↔ 6 gilt die der neuen Zahl,
   // SOLANGE man nichts selbst eingestellt hat (`pristine`) — wer schon
   // umgebaut hat, behält seinen Stand
-  const [initial] = useState(() => defaultSetup(count))
-  const pristine = useRef<PanelCount | null>(count)
+  // Nach einem AUTOMATISCHEN Neuladen (`lib/staleReload.ts`) der Stand von vorher — gerettet
+  // und geprüft wie ein Preset (`parsePresets`), samt Ausschnitt je Panel
+  const [resumed] = useState(() => {
+    const r = takeResume('globe.panels', isRecord)
+    if (!r) return null
+    const ids = PANEL_MODELS.map((m) => m.id)
+    return parsePresets(JSON.stringify([{ ...r, name: 'resume' }]), ids, GLOBE_VARIABLES.map((v) => v.id))[0] ?? null
+  })
+  const [initial] = useState(() =>
+    resumed && resumed.count === count
+      ? { region: resumed.region, coupling: resumed.coupling, panels: resumed.panels.map((q) => ({ ...q, localMs: null })) }
+      : defaultSetup(count),
+  )
+  const pristine = useRef<PanelCount | null>(resumed ? null : count)
   const touch = () => {
     pristine.current = null
   }
@@ -84,7 +99,8 @@ export function GlobeMultiPanel({
   const [panels, setPanels] = useState<MapPanelConfig[]>(initial.panels)
   const [coupling, setCoupling] = useState<Coupling>(initial.coupling)
   const [sharedMs, setSharedMs] = useState(() => Date.now())
-  const [numbersOn, setNumbersOn] = useState(true)
+  const [numbersOn, setNumbersOn] = useState(() => takeResume('globe.panels.numbers', isBoolean) ?? true)
+  useResume('globe.panels.numbers', numbersOn)
   const [hover, setHover] = useState<{ lat: number; lon: number } | null>(null)
   const [fitKey, setFitKey] = useState(0)
   useEffect(() => {
@@ -102,8 +118,9 @@ export function GlobeMultiPanel({
   const [presets, setPresets] = useState<MapPanelPreset[]>(readPresets)
   const [presetName, setPresetName] = useState('')
   /** Ausschnitte des zuletzt geladenen Presets — gelten, bis die Region gewechselt wird */
-  const [presetViews, setPresetViews] = useState<(PanelView | null)[] | null>(null)
-  const [activePreset, setActivePreset] = useState('')
+  const [presetViews, setPresetViews] = useState<(PanelView | null)[] | null>(() => resumed?.views ?? null)
+  const [activePreset, setActivePreset] = useState(() => takeResume('globe.panels.preset', isString) ?? '')
+  useResume('globe.panels.preset', activePreset)
   const storePresets = (list: MapPanelPreset[]) => {
     setPresets(list)
     try {
@@ -112,18 +129,24 @@ export function GlobeMultiPanel({
       /* ohne Speicher gilt das Preset nur für diese Sitzung */
     }
   }
-  const savePreset = () => {
-    const name = presetName.trim()
-    if (!name) return
-    if (presets.some((p) => p.name === name) && !window.confirm(`Preset „${name}" überschreiben?`)) return
-    // Ausschnitt je Panel mitspeichern (auf Wunsch): Mittelpunkt und Zoom
-    const views = panels.map((_, i): PanelView | null => {
+  /** Ausschnitt je Panel (Mittelpunkt und Zoom) — fürs Preset und fürs automatische Neuladen */
+  const currentViews = () =>
+    panels.map((_, i): PanelView | null => {
       const m = maps.current.get(i)
       if (!m) return presetViews?.[i] ?? null
       const c = m.getCenter()
       return { center: [Math.round(c.lng * 1e4) / 1e4, Math.round(c.lat * 1e4) / 1e4], zoom: Math.round(m.getZoom() * 100) / 100 }
     })
-    storePresets(upsertPreset(presets, makePreset(name, count, regionId, coupling, panels, views)))
+  const snapshot = useRef<() => unknown>(() => undefined)
+  useEffect(() => {
+    snapshot.current = () => makePreset('resume', count, regionId, coupling, panels, currentViews())
+  })
+  useEffect(() => registerResume('globe.panels', () => snapshot.current()), [])
+  const savePreset = () => {
+    const name = presetName.trim()
+    if (!name) return
+    if (presets.some((p) => p.name === name) && !window.confirm(`Preset „${name}" überschreiben?`)) return
+    storePresets(upsertPreset(presets, makePreset(name, count, regionId, coupling, panels, currentViews())))
     setActivePreset(name)
   }
   const loadPreset = (name: string) => {

@@ -5,8 +5,10 @@
 import { useState } from 'react'
 import { GlobePanel } from './GlobePanel'
 import { GlobeMultiPanel } from './GlobeMultiPanel'
+import { takeResume, useResume } from '../lib/resume'
 
 type Mode = 'single' | 4 | 6
+const isMode = (v: unknown): v is Mode => v === 'single' || v === 4 || v === 6
 
 const MODES: { id: Mode; label: string; title: string }[] = [
   { id: 'single', label: 'Globusansicht', title: 'Eine große Karte — Globus, Europa, Alpen, Thailand' },
@@ -15,7 +17,9 @@ const MODES: { id: Mode; label: string; title: string }[] = [
 ]
 
 export function ModelMapsSection() {
-  const [mode, setMode] = useState<Mode>('single')
+  // Ansicht übersteht ein automatisches Neuladen (`lib/resume.ts`)
+  const [mode, setMode] = useState<Mode>(() => takeResume('globe.mode', isMode) ?? 'single')
+  useResume('globe.mode', mode)
   const modeSwitch = (
     <span className="globe-seg" role="group" aria-label="Ansicht">
       {MODES.map((m) => (
