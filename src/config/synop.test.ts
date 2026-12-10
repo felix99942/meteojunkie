@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { quantizeCell, synopWxCode, synopWxLabel, thinStations } from './synop'
+import { quantizeCell, synopTerm, synopWxCode, synopWxLabel, thinStations } from './synop'
 import type { SynopStation } from './synop'
 import { wxClass } from './wmo'
 
@@ -57,5 +57,22 @@ describe('thinStations', () => {
   it('lässt Stationen ohne Wert aus', () => {
     const list = [st('1', 10, 10), st('2', 10.1, 10.1)]
     expect(thinStations(list, 1, (s) => s.id === '2').map((s) => s.id)).toEqual(['2'])
+  })
+})
+
+describe('synopTerm', () => {
+  const st = (id: string, t: string, extra: Partial<SynopStation> = {}): SynopStation => ({ id, t, lat: 0, lon: 0, T: 1, ...extra })
+  it('nimmt den jüngsten Termin mit genug Stationen, nicht den häufigsten', () => {
+    const list = [
+      ...Array.from({ length: 20 }, (_, i) => st(`a${i}`, '2026-12-10T12:00Z')),
+      ...Array.from({ length: 8 }, (_, i) => st(`b${i}`, '2026-12-10T15:00Z')),
+      st('c', '2026-12-10T16:00Z'),
+    ]
+    expect(new Date(synopTerm(list, 'T')!).toISOString()).toBe('2026-12-10T15:00:00.000Z')
+  })
+  it('beim Niederschlag zählt das Ende der Summe', () => {
+    const list = [st('a', '2026-12-10T15:00Z', { rr: { '6': [1, '2026-12-10T12:00Z'] } })]
+    expect(new Date(synopTerm(list, 'rr6')!).toISOString()).toBe('2026-12-10T12:00:00.000Z')
+    expect(synopTerm(list, 'rr24')).toBeNull()
   })
 })

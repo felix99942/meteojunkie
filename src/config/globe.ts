@@ -16,7 +16,7 @@
 // Kachelgeometrie, Laufalter) — getestet in `globe.test.ts`. Das Einfärben
 // der Kacheln steht in `render/globeTiles.ts`, das Laden in `api/globeData.ts`.
 
-import { alternateShade, bands, COLOR_SCALES, lerpRamp, PRECIP_1H, PRECIP_6H, saturate, TEMP_ANCHORS, type ColorScale } from './colorscales'
+import { alternateShade, bands, COLOR_SCALES, lerpRamp, PRECIP_1H, PRECIP_6H, precipScale, saturate, TEMP_ANCHORS, type ColorScale } from './colorscales'
 
 /**
  * `uv10` und `uv300` sind keine wählbaren Größen, sondern die Datenquellen
@@ -30,6 +30,7 @@ export type GlobeVarId =
   | 'swh' | 'pp1d' | 'sst'
   | 'precipsum' | 'cape' | 'td2m' | 'rh700' | 'tcwv' | 'snow' | 'hzerocl' | 'newsnow' | 'thetae' | 'precipphase'
   | 'ptype' | 'sigwx'
+  | 'precip6' | 'precip12' | 'precip24'
   | 'cat' | 'icing' | 'cb'
 
 /**
@@ -503,6 +504,9 @@ const PRECIP_SUM_COLORS = [
   '#2f9e5c', '#86c544',
   '#ecd94a', '#f3a63b', '#e9682d', '#cf2f2c', '#a01d55', '#7c1a7a', '#a35ccc', '#c9a3e6', '#e3d0f4', '#ffffff',
 ]
+/** 12/24-h-Summen: dieselben 20 Farben wie der Niederschlag, gröbere Stufen */
+const PRECIP_24H = precipScale([0.1, 0.3, 0.6, 1, 2, 3, 5, 7, 10, 15, 20, 25, 30, 40, 50, 70, 100, 150, 200, 300])
+
 const PRECIP_SUM: ColorScale = {
   kind: 'stepped',
   stops: PRECIP_SUM_STEPS.map((value, i) => ({ value, color: PRECIP_SUM_COLORS[i] })),
@@ -678,7 +682,48 @@ export function metaToDisplayUnits(meta: GlobeMeta): GlobeMeta {
     const vm = variables[id as GlobeVarId]
     if (vm?.unit === 'K') variables[id as GlobeVarId] = { ...vm, lo: vm.lo - 273.15, unit: '°C' }
   }
+  const precip = variables.precip
+  if (precip?.intervals) {
+    for (const [id, hours] of Object.entries(PRECIP_ACCUM) as [GlobeVarId, number][]) {
+      const steps = precip.steps.filter((s) => precipAccumParts(precip, s, hours) != null)
+      if (steps.length) variables[id] = { lo: 0, step: ACCUM_CODE_STEP, unit: 'mm', steps, intervals: steps.map(() => hours) }
+    }
+  }
   return { ...meta, variables }
+}
+
+/**
+ * NIEDERSCHLAG ÜBER 6/12/24 STUNDEN, abgeleitet (seit 2026-12-10, für den
+ * Vergleich mit den SYNOP-Meldungen): die Modelle liefern den Niederschlag
+ * nur je Intervall (IFS 3 h, ab +144 h 6 h; ICON 1 h). Die Summe bis zum
+ * Termin entsteht im Kachel-Worker aus den Intervallen, die den Zeitraum
+ * LÜCKENLOS füllen (`precipAccumParts`) — es gibt sie nur zu Terminen, an
+ * denen das geht, also nicht vor Laufbeginn + Zeitraum und nicht über
+ * Stichproben-Lücken (ICON-EU ab +78 h). Höchstens `ACCUM_MAX_PARTS` Felder,
+ * sonst würde eine 24-h-Summe aus 24 Stundenfeldern zusammengesetzt.
+ */
+export const PRECIP_ACCUM: Partial<Record<GlobeVarId, number>> = { precip6: 6, precip12: 12, precip24: 24 }
+const ACCUM_MAX_PARTS = 8
+/** Speicherstufe der Summe (mm) — 65.535 Codes reichen damit bis ~3.000 mm */
+export const ACCUM_CODE_STEP = 0.05
+
+export function isPrecipAccum(id: string): boolean {
+  return (PRECIP_ACCUM as Record<string, number | undefined>)[id] != null
+}
+
+/** Schritte der Niederschlagsintervalle, die (T − hours, T] genau füllen, oder null. */
+export function precipAccumParts(vm: GlobeVarMeta, step: number, hours: number): number[] | null {
+  if (!vm.intervals) return null
+  const parts: number[] = []
+  let boundary = step
+  while (boundary > step - hours) {
+    const i = vm.steps.indexOf(boundary)
+    if (i < 0) return null
+    parts.push(boundary)
+    if (parts.length > ACCUM_MAX_PARTS) return null
+    boundary -= vm.intervals[i]
+  }
+  return boundary === step - hours ? parts : null
 }
 
 /** θe 850 hPa — die klassische Höhenkarte der Luftmassen (seit 2026-11-15, alle Modelle). */
@@ -809,6 +854,17 @@ export const GLOBE_VARIABLES: GlobeVariable[] = [
     decimals: 1,
     legendEvery: 3,
   },
+  ...([6, 12, 24] as const).map(
+    (h): GlobeVariable => ({
+      id: `precip${h}` as GlobeVarId,
+      group: 'Niederschlag & Feuchte',
+      label: `Niederschlag ${h} h`,
+      title: `Niederschlagsmenge der ${h} Stunden bis zum gezeigten Termin (mm), aus den Intervallen des Modells zusammengezählt — wie die ${h}-stündigen Summen der Wetterstationen. Nur zu Terminen, die der Lauf lückenlos abdeckt (frühestens ${h} h nach Laufbeginn).`,
+      scale: h === 6 ? PRECIP_6H : PRECIP_24H,
+      decimals: 1,
+      legendEvery: 3,
+    }),
+  ),
   {
     id: 'wind10',
     group: 'Wind',

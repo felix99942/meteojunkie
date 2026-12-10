@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  metaToDisplayUnits,
+  precipAccumParts,
   getGlobeVariable,
   BARB_VARS,
   levelOf,
@@ -372,7 +374,7 @@ describe('Registry', () => {
   it('schaltet Linien und Partikel nur bei Flächengrößen ab, nicht bei der Relativen Topografie', () => {
     const off = GLOBE_VARIABLES.filter(overlaysOffFor).map((v) => v.id).sort()
     expect(off).toEqual([
-      'cape', 'hzerocl', 'newsnow', 'precip', 'precipsum', 'ptype', 'rh700', 'sigwx', 'snow',
+      'cape', 'hzerocl', 'newsnow', 'precip', 'precip12', 'precip24', 'precip6', 'precipsum', 'ptype', 'rh700', 'sigwx', 'snow',
       't1000', 't200', 't250', 't2m', 't300', 't500', 't700', 't850', 't925', 't950',
       'tcwv', 'td2m', 'thetae850',
     ])
@@ -553,7 +555,7 @@ describe('Werteanzeige', () => {
 
   it('zeigt Nachkommastellen nur bei Niederschlag und Wellenhöhe', () => {
     const mit = GLOBE_VARIABLES.filter((v) => v.decimals > 0).map((v) => v.id)
-    expect(mit.sort()).toEqual(['precip', 'swh'])
+    expect(mit.sort()).toEqual(['precip', 'precip12', 'precip24', 'precip6', 'swh'])
   })
 })
 
@@ -655,5 +657,39 @@ describe('θe 850 in °C', () => {
     expect(out.variables.thetae).toMatchObject({ lo: 200, unit: 'K' })
     // zweimal anwenden ändert nichts mehr
     expect(metaToDisplayUnits(out).variables.thetae850?.lo).toBeCloseTo(200 - 273.15)
+  })
+})
+
+describe('Niederschlag über 6/12/24 h aus den Intervallen', () => {
+  // IFS: alle 3 h mit 3-h-Intervallen, ab +144 alle 6 h mit 6-h-Intervallen
+  const ifs = {
+    lo: 0,
+    step: 0.1,
+    unit: 'mm/h',
+    steps: [3, 6, 9, 12, 15, 18, 21, 24, 138, 141, 144, 150, 156],
+    intervals: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 6, 6],
+  }
+  it('setzt die Summe lückenlos aus den Intervallen zusammen', () => {
+    expect(precipAccumParts(ifs, 12, 6)).toEqual([12, 9])
+    expect(precipAccumParts(ifs, 24, 24)).toEqual([24, 21, 18, 15, 12, 9, 6, 3])
+    expect(precipAccumParts(ifs, 150, 12)).toEqual([150, 144, 141])
+  })
+  it('gibt keine Summe vor Laufbeginn + Zeitraum und über Lücken', () => {
+    expect(precipAccumParts(ifs, 3, 6)).toBeNull()
+    expect(precipAccumParts(ifs, 21, 24)).toBeNull()
+    expect(precipAccumParts(ifs, 138, 6)).toBeNull() // 132 fehlt
+  })
+  it('ein Intervall, das über den Zeitraum hinausreicht, passt nicht', () => {
+    expect(precipAccumParts(ifs, 150, 3)).toBeNull()
+  })
+  it('deckelt die Zahl der Teile (24 Stundenfelder sind zu viele)', () => {
+    const icon = { lo: 0, step: 0.1, unit: 'mm/h', steps: Array.from({ length: 48 }, (_, i) => i + 1), intervals: Array(48).fill(1) }
+    expect(precipAccumParts(icon, 12, 6)).toHaveLength(6)
+    expect(precipAccumParts(icon, 30, 24)).toBeNull()
+  })
+  it('ergänzt die Summen in der Meta nur zu passenden Terminen', () => {
+    const meta = metaToDisplayUnits({ model: 'ecmwf-ifs', runId: 'r', run: '2026-12-10T00:00:00Z', generated: '', grid: {} as never, variables: { precip: ifs } })
+    expect(meta.variables.precip6?.steps).toEqual([6, 9, 12, 15, 18, 21, 24, 141, 144, 150, 156])
+    expect(meta.variables.precip24?.steps).toEqual([24])
   })
 })

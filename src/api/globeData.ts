@@ -8,7 +8,7 @@
 // ARBEITSSPEICHER: ein dekodiertes Feld sind 1,8–2 MB Codes, ein Lauf über
 // alle Größen wären Hunderte MB. Deshalb ein kleiner LRU über die Felder.
 
-import { displayCodeStep, intervalHours, metaToDisplayUnits, type GlobeField, type GlobeMeta, type GlobeModelId, type GlobeVarId } from '../config/globe'
+import { displayCodeStep, intervalHours, metaToDisplayUnits, PRECIP_ACCUM, precipAccumParts, type GlobeField, type GlobeMeta, type GlobeModelId, type GlobeVarId } from '../config/globe'
 import { requestField, warmField, type FieldSource } from '../render/globePool'
 
 const BASE = `${import.meta.env.BASE_URL}nwp/`
@@ -55,6 +55,24 @@ export function globeFieldSource(model: GlobeModelId, runId: string, varId: Glob
   const meta = metas.get(model)
   const vm = meta?.variables[varId]
   if (!meta || meta.runId !== runId || !vm) return null
+  const hours = PRECIP_ACCUM[varId]
+  const pvm = meta.variables.precip
+  if (hours && pvm) {
+    const steps = precipAccumParts(pvm, step, hours)
+    if (!steps) return null
+    return {
+      url: `${new URL(globeFieldUrl(model, runId, 'precip', step), location.href).href}#sum${hours}`,
+      grid: meta.grid,
+      lo: vm.lo,
+      step: vm.step,
+      interval: hours,
+      parts: steps.map((s) => ({
+        url: new URL(globeFieldUrl(model, runId, 'precip', s), location.href).href,
+        lo: pvm.lo,
+        step: displayCodeStep('precip', pvm, s),
+      })),
+    }
+  }
   return {
     url: new URL(globeFieldUrl(model, runId, varId, step), location.href).href,
     grid: meta.grid,

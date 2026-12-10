@@ -1193,6 +1193,34 @@ Rang (Hash der Stations-ID) — beim Drehen bleibt die Auswahl stehen, sie
 ändert sich nur beim Zoomen. Meldungen älter als 2½ h sind blasser. Auf der
 Kugel fällt weg, was mehr als 62° vom Blickpunkt liegt (wie die Fiedern).
 
+**Modellfeld darunter (2026-12-10, auf Wunsch):** beim Einschalten der
+Ebene und beim Wechsel der Messgröße springt die Karte auf das passende
+Feld von ECMWF IFS 0,25° (`modelVar` in `SYNOP_PARAMS`: T/Stationsmodell →
+t2m, Td → td2m, Druck → msl, Wind → wind10, Böen → gust, Bedeckung → tcc,
+Schneehöhe → snow, Wetter und Niederschlag 1/3 h → precip, 6/12/24 h →
+`precip6/12/24`) und auf den TERMIN der Meldungen (`synopTerm`: der jüngste
+volle Stundentermin, den mindestens ein Viertel so viele Stationen melden
+wie der häufigste — die Haupttermine melden weit mehr Stationen, der
+häufigste allein läge oft Stunden zurück; beim Niederschlag zählt das ENDE
+der Summe). Danach ist alles frei; unter der Auswahl steht „Darunter: ECMWF
+IFS, <Größe> · <Termin>", mit ⚠, wenn Feld und Messtermin auseinanderliegen
+(z. B. Lauf noch nicht weit genug), bei 1 h zusätzlich „Modell nur in
+3-h-Mengen". Das Stations-Popup zeigt den Modellwert an der Station und
+markiert ⚠, wenn die Station ihre Summe zu einem ANDEREN Termin meldet
+(24 h bis 06 UTC in Europa, bis 00/12 UTC anderswo).
+
+**Niederschlag 6/12/24 h als eigene Größen** (`precip6/12/24`, für alle
+Modelle wählbar): abgeleitet, nicht im Ingest. `precipAccumParts` sucht die
+Intervallfelder, die (T − Zeitraum, T] LÜCKENLOS füllen (IFS: 3-h-Intervalle,
+ab +144 h 6 h; höchstens 8 Teile, eine 24-h-Summe aus 24 ICON-Stundenfeldern
+gibt es deshalb nicht), `metaToDisplayUnits` ergänzt nur die Termine, an
+denen das geht — also frühestens Laufbeginn + Zeitraum: eine 24-h-Summe bis
+06 UTC gibt es aus dem 00z-Lauf NICHT, die Karte zeigt dann den nächsten
+möglichen Termin und warnt. Addiert wird im Kachel-Worker
+(`FieldSource.parts`, `sumFields`), neu kodiert mit 0,05 mm; fehlt ein Teil
+an einer Zelle, fehlt die Summe dort. Geprüft gegen die Summe der acht
+3-h-Felder (ECMWF 0,1°, 3.872 Punkte): Abweichung 1e-14 mm.
+
 **Offen:** NOAA/NWS verteilt dieselben Meldungen als Text (FM-12,
 `tgftp.nws.noaa.gov/SL.us008001/DF.an/DC.sflnd/DS.synop/`, 12 UTC ~5.200
 Stationen, Lagen aus `nsd_bbsss.txt`) — vor allem in Afrika (~390 statt

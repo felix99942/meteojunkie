@@ -49,6 +49,7 @@ function loadField(src: FieldSource): Promise<GlobeField> {
     return hit
   }
   const p = (async () => {
+    if (src.parts) return sumFields(src)
     const r = await fetch(src.url)
     if (!r.ok) throw new Error(`HTTP ${r.status}`)
     // Ohne Farbraumumrechnung und ohne Vormultiplikation — sonst sind die
@@ -77,6 +78,31 @@ function loadField(src: FieldSource): Promise<GlobeField> {
   fields.set(src.url, p)
   while (fields.size > FIELD_LRU) fields.delete(fields.keys().next().value!)
   return p
+}
+
+/**
+ * Niederschlagssumme aus Intervallfeldern (`precip6/12/24`): je Zelle die
+ * Mengen addiert und neu kodiert. Fehlt ein Teil an einer Zelle, fehlt die
+ * Summe dort — eine halbe Summe wäre eine erfundene Zahl.
+ */
+async function sumFields(src: FieldSource): Promise<GlobeField> {
+  const parts = await Promise.all(src.parts!.map((q) => loadField({ url: q.url, grid: src.grid, lo: q.lo, step: q.step })))
+  const n = src.grid.ni * src.grid.nj
+  const codes = new Uint16Array(n)
+  for (let i = 0; i < n; i++) {
+    let v = 0
+    let ok = true
+    for (const f of parts) {
+      const c = f.codes[i]
+      if (c === 0) {
+        ok = false
+        break
+      }
+      v += f.lo + (c - 1) * f.step
+    }
+    if (ok) codes[i] = Math.min(65535, Math.max(1, Math.round((Math.max(0, v) - src.lo) / src.step) + 1))
+  }
+  return { grid: src.grid, lo: src.lo, step: src.step, codes }
 }
 
 /** Geländehöhen je Kachel für die Phasen-Summe — beim Durchblättern immer dieselben Kacheln. */

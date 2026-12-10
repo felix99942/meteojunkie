@@ -22,7 +22,7 @@ function nice(name: string): string {
   return name === name.toUpperCase() ? name.toLowerCase().replace(/(^|[\s/(-])\p{L}/gu, (m) => m.toUpperCase()) : name
 }
 
-export function SynopPopup({ s, x, y, width, height }: { s: SynopStation; x: number; y: number; width: number; height: number }) {
+export function SynopPopup({ s, x, y, width, height, model }: { s: SynopStation; x: number; y: number; width: number; height: number; model?: string }) {
   const rows: [string, string][] = []
   if (s.T != null) rows.push(['Temperatur', `${s.T.toFixed(1)} °C`])
   if (s.Td != null) rows.push(['Taupunkt', `${s.Td.toFixed(1)} °C`])
@@ -61,6 +61,7 @@ export function SynopPopup({ s, x, y, width, height }: { s: SynopStation; x: num
           ))}
         </tbody>
       </table>
+      {model && <span className="synop-popup-model">Modell darunter — {model}</span>}
     </div>
   )
 }

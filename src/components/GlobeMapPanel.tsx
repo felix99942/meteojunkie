@@ -44,6 +44,7 @@ import {
   validMs,
   type GlobeField,
   type GlobeMeta,
+  isPrecipAccum,
 } from '../config/globe'
 import { MAXIMA_OPTIONS } from '../config/globeMaxima'
 import {
@@ -523,7 +524,7 @@ export function GlobeMapPanel(props: Props) {
                 cfg.varId !== 'precip' &&
                 cfg.varId !== 'precipsum' &&
                 cfg.varId !== 'newsnow' &&
-                ` · ${interval} h`}
+                ` · ${isPrecipAccum(cfg.varId) ? 'Summe ' : ''}${interval} h`}
               {numbersOn && maximaOpts && ` · Zahlen: Höchstwerte ${cfg.varId === 'newsnow' ? 'cm' : 'mm'}`}
             </span>
             <span className="gmp-legend-bar">

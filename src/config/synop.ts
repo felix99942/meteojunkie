@@ -11,6 +11,7 @@
 // die die Symbole der Workbench schon zeichnen (`config/wmo.ts`).
 
 import { colorForValue, COLOR_SCALES } from './colorscales'
+import type { GlobeVarId } from './globe'
 
 export interface SynopStation {
   id: string
@@ -50,7 +51,7 @@ export interface SynopData {
   stations: SynopStation[]
 }
 
-export type SynopParamId = 'model' | 'T' | 'Td' | 'p' | 'wind' | 'fx' | 'rr1' | 'rr6' | 'rr24' | 'N' | 'vv' | 'sd' | 'ww'
+export type SynopParamId = 'model' | 'T' | 'Td' | 'p' | 'wind' | 'fx' | 'rr1' | 'rr3' | 'rr6' | 'rr12' | 'rr24' | 'N' | 'vv' | 'sd' | 'ww'
 
 export interface SynopParam {
   id: SynopParamId
@@ -62,6 +63,10 @@ export interface SynopParam {
   color?: (v: number) => string | null
   /** Abstand der Stationen auf dem Schirm in px — Stationsmodelle brauchen mehr Platz */
   gap: number
+  /** Passendes Feld von ECMWF IFS 0,25°, das beim Wählen darunter gelegt wird */
+  modelVar?: GlobeVarId
+  /** Niederschlag: Summenzeitraum in Stunden (Termin = Ende der Summe) */
+  rrHours?: number
 }
 
 const MS_TO_KMH = 3.6
@@ -78,11 +83,11 @@ const scale = (id: string) => (v: number) => {
 const fmt1 = (v: number) => (Math.abs(v) < 10 && v % 1 !== 0 ? v.toFixed(1) : v.toFixed(0))
 
 export const SYNOP_PARAMS: SynopParam[] = [
-  { id: 'model', label: 'Stationsmodell', gap: 74 },
-  { id: 'T', label: 'Temperatur', value: (s) => s.T, format: (v) => v.toFixed(0), color: scale('temperature_2m'), gap: 30 },
-  { id: 'Td', label: 'Taupunkt', value: (s) => s.Td, format: (v) => v.toFixed(0), color: scale('dew_point_2m'), gap: 30 },
-  { id: 'p', label: 'Luftdruck', value: (s) => s.p, format: (v) => v.toFixed(0), color: scale('pressure_msl'), gap: 40 },
-  { id: 'wind', label: 'Wind', gap: 34 },
+  { id: 'model', label: 'Stationsmodell', gap: 74, modelVar: 't2m' },
+  { id: 'T', label: 'Temperatur', value: (s) => s.T, format: (v) => v.toFixed(0), color: scale('temperature_2m'), gap: 30, modelVar: 't2m' },
+  { id: 'Td', label: 'Taupunkt', value: (s) => s.Td, format: (v) => v.toFixed(0), color: scale('dew_point_2m'), gap: 30, modelVar: 'td2m' },
+  { id: 'p', label: 'Luftdruck', value: (s) => s.p, format: (v) => v.toFixed(0), color: scale('pressure_msl'), gap: 40, modelVar: 'msl' },
+  { id: 'wind', label: 'Wind', gap: 34, modelVar: 'wind10' },
   {
     id: 'fx',
     label: 'Böen',
@@ -90,11 +95,15 @@ export const SYNOP_PARAMS: SynopParam[] = [
     format: (v) => v.toFixed(0),
     color: scale('wind_gusts_10m'),
     gap: 32,
+    modelVar: 'gust',
   },
-  { id: 'rr1', label: 'Niederschlag 1 h', value: (s) => rrValue(s, 1), format: fmt1, color: rrColor, gap: 30 },
-  { id: 'rr6', label: 'Niederschlag 6 h', value: (s) => rrValue(s, 6), format: fmt1, color: rrColor, gap: 30 },
-  { id: 'rr24', label: 'Niederschlag 24 h', value: (s) => rrValue(s, 24), format: fmt1, color: rrColor, gap: 32 },
-  { id: 'N', label: 'Bedeckung', gap: 26 },
+  // 1 h: IFS hat nur 3-h-Intervalle — darunter liegt die 3-h-Menge (die Legende sagt es)
+  { id: 'rr1', label: 'Niederschlag 1 h', value: (s) => rrValue(s, 1), format: fmt1, color: rrColor, gap: 30, modelVar: 'precip', rrHours: 1 },
+  { id: 'rr3', label: 'Niederschlag 3 h', value: (s) => rrValue(s, 3), format: fmt1, color: rrColor, gap: 30, modelVar: 'precip', rrHours: 3 },
+  { id: 'rr6', label: 'Niederschlag 6 h', value: (s) => rrValue(s, 6), format: fmt1, color: rrColor, gap: 30, modelVar: 'precip6', rrHours: 6 },
+  { id: 'rr12', label: 'Niederschlag 12 h', value: (s) => rrValue(s, 12), format: fmt1, color: rrColor, gap: 32, modelVar: 'precip12', rrHours: 12 },
+  { id: 'rr24', label: 'Niederschlag 24 h', value: (s) => rrValue(s, 24), format: fmt1, color: rrColor, gap: 32, modelVar: 'precip24', rrHours: 24 },
+  { id: 'N', label: 'Bedeckung', gap: 26, modelVar: 'tcc' },
   {
     id: 'vv',
     label: 'Sichtweite',
@@ -103,8 +112,8 @@ export const SYNOP_PARAMS: SynopParam[] = [
     color: (v) => (v < 1 ? '#c9a0ff' : v < 5 ? '#8fb7ff' : null),
     gap: 30,
   },
-  { id: 'sd', label: 'Schneehöhe', value: (s) => s.sd, format: (v) => v.toFixed(0), color: (v) => (v > 0 ? '#e8f1ff' : null), gap: 30 },
-  { id: 'ww', label: 'Wetter', gap: 30 },
+  { id: 'sd', label: 'Schneehöhe', value: (s) => s.sd, format: (v) => v.toFixed(0), color: (v) => (v > 0 ? '#e8f1ff' : null), gap: 30, modelVar: 'snow' },
+  { id: 'ww', label: 'Wetter', gap: 30, modelVar: 'precip' },
 ]
 
 export const SYNOP_PARAM_IDS = SYNOP_PARAMS.map((p) => p.id)
@@ -304,4 +313,30 @@ export function thinStations(stations: SynopStation[], cellDeg: number, keep: (s
 export function quantizeCell(deg: number): number {
   if (!(deg > 0)) return 1 / 16
   return 2 ** Math.round(Math.log2(deg * 16)) / 16
+}
+
+/**
+ * TERMIN der gezeigten Meldungen (ms) — dahin springt das Modellfeld. Je
+ * Station gilt die Zeit ihrer Meldung (beim Niederschlag das ENDE der Summe),
+ * auf volle Stunden gerundet. Genommen wird der JÜNGSTE Termin, den
+ * mindestens ein Viertel so viele Stationen melden wie der häufigste: die
+ * Haupttermine (00/06/12/18) melden weit mehr Stationen als die Stunden
+ * dazwischen, der häufigste allein läge also oft Stunden zurück, obwohl die
+ * meisten europäischen Stationen schon neuer sind.
+ */
+export function synopTerm(stations: SynopStation[], id: SynopParamId): number | null {
+  const p = synopParam(id)
+  const counts = new Map<number, number>()
+  for (const s of stations) {
+    if (!hasParam(s, id)) continue
+    const iso = p.rrHours ? s.rr?.[String(p.rrHours)]?.[1] : s.t
+    if (!iso) continue
+    const t = Math.round(Date.parse(iso) / 3_600_000) * 3_600_000
+    if (Number.isFinite(t)) counts.set(t, (counts.get(t) ?? 0) + 1)
+  }
+  if (!counts.size) return null
+  const max = Math.max(...counts.values())
+  let best: number | null = null
+  for (const [t, n] of counts) if (n * 4 >= max && (best == null || t > best)) best = t
+  return best
 }

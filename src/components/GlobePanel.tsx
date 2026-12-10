@@ -47,7 +47,8 @@ import { WindParticles } from '../render/windParticles'
 import { WindBarbs } from '../render/windBarbs'
 import { SynopLayer } from '../render/synopLayer'
 import { SynopPopup } from './SynopPopup'
-import { isSynopParamId, SYNOP_PARAMS } from '../config/synop'
+import { isPrecipAccum } from '../config/globe'
+import { isSynopParamId, synopParam as synopParamDef, SYNOP_PARAMS, synopTerm } from '../config/synop'
 import type { SynopParamId, SynopStation } from '../config/synop'
 import { useSynop } from '../api/queries'
 import { starTileDataUrl } from '../render/starfield'
@@ -292,6 +293,33 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
   const step = steps[idx]
   const fieldKey = meta && step != null ? `${modelId}/${meta.runId}/${varId}/${step}` : ''
   const field = loaded?.key === fieldKey ? loaded.field : null
+
+  // Stationsebene ↔ Modellfeld (auf Wunsch, 2026-12-10): beim Einschalten und
+  // beim Wechsel der Messgröße springt die Karte auf das passende Feld von
+  // ECMWF IFS 0,25° zum TERMIN der Meldungen (`synopTerm`) — beim
+  // Niederschlag auf die Summe über denselben Zeitraum bis zu dessen Ende.
+  // Danach ist alles wieder frei; die Anzeige unter der Auswahl sagt, ob
+  // Feld und Messung noch zusammenpassen.
+  const [synopSync, setSynopSync] = useState(false)
+  const synopData = synop.data
+  useEffect(() => {
+    if (!synopSync || !synopData) return
+    setSynopSync(false)
+    const def = synopParamDef(synopParam)
+    if (def.modelVar) {
+      setModelId('ecmwf-ifs')
+      setVarId(def.modelVar)
+    }
+    const term = synopTerm(synopData.stations, synopParam)
+    if (term != null) {
+      setPlaying(false)
+      setTargetMs(term)
+    }
+  }, [synopSync, synopData, synopParam])
+  const synopDef = synopParamDef(synopParam)
+  const synopTermMs = useMemo(() => (synopData ? synopTerm(synopData.stations, synopParam) : null), [synopData, synopParam])
+  const synopMatched = synopOn && !relief && modelId === 'ecmwf-ifs' && synopDef.modelVar === varId
+  const shownMs = meta && step != null ? validMs(meta, step) : null
 
   // --- Meta des gewählten Modells (einmal je Modell und Sitzung) ----------
   useEffect(() => {
@@ -983,6 +1011,20 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
   }, [mapReady])
   const maximaOpts = MAXIMA_OPTIONS[varId]
   const interval = step != null ? intervalHours(vm, step) : undefined
+  /** Modellwert an einer Station für das Popup („ECMWF IFS 15 UTC: 7,3 °C") */
+  const synopModelLine = (st: SynopStation): string | undefined => {
+    if (!field || shownMs == null) return undefined
+    const v = sampleField(field, st.lat, st.lon)
+    if (!Number.isFinite(v)) return undefined
+    const unit = varId === 'precip' ? 'mm' : (vm?.unit ?? '')
+    const line = `ECMWF IFS ${interval ? `${interval} h bis ` : ''}${utcHour(shownMs)}: ${formatReadout(v, variable.decimals)} ${unit}`.trim()
+    // Niederschlag: die Station kann ihre Summe zu einem anderen Termin melden
+    // (24 h bis 06 UTC in Europa, bis 00/12 UTC anderswo) — dann ist es kein
+    // Vergleich desselben Zeitraums, und das muss dastehen
+    const end = synopDef.rrHours ? st.rr?.[String(synopDef.rrHours)]?.[1] : undefined
+    const mismatch = (end && Date.parse(end) !== shownMs) || (synopDef.rrHours != null && interval != null && synopDef.rrHours !== interval)
+    return mismatch ? `${line} ⚠ anderer Zeitraum als die Messung` : line
+  }
   const sigwxOn = variable.kind === 'sigwx'
   useEffect(() => {
     maximaRef.current?.set(
@@ -1133,7 +1175,9 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
       ? null
       : varId === 'gust'
         ? `Spitzenböe (3-s-Wert), höchste der ${interval === 1 ? 'letzten Stunde' : `letzten ${interval} h`} vor dem Termin`
-        : `Mittel der ${interval === 1 ? 'letzten Stunde' : `letzten ${interval} h`} vor dem Termin`
+        : isPrecipAccum(varId)
+          ? `Summe der letzten ${interval} h bis zum Termin`
+          : `Mittel der ${interval === 1 ? 'letzten Stunde' : `letzten ${interval} h`} vor dem Termin`
 
   return (
     <div className="radar globe">
@@ -1269,6 +1313,7 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
         <div className="radar-container" ref={containerRef} />
         {synopHover && (
           <SynopPopup
+            model={synopMatched && field && shownMs != null ? synopModelLine(synopHover.s) : undefined}
             s={synopHover.s}
             x={synopHover.x}
             y={synopHover.y}
@@ -1434,11 +1479,27 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
               className="globe-layer"
               title="Gemessene Werte der Wetterstationen weltweit (SYNOP, über das GTS beim Deutschen Wetterdienst): je Station die neueste Meldung der letzten sechs Stunden, ältere als 2½ h blasser. Unabhängig von der Zeit des Modellfelds. Zeiger auf eine Station zeigt die ganze Meldung."
             >
-              <input type="checkbox" checked={synopOn && !relief} disabled={relief} onChange={(e) => setSynopOn(e.target.checked)} /> Stationen
+              <input
+                type="checkbox"
+                checked={synopOn && !relief}
+                disabled={relief}
+                onChange={(e) => {
+                  setSynopOn(e.target.checked)
+                  if (e.target.checked) setSynopSync(true)
+                }}
+              />{' '}
+              Stationen
             </label>
             {synopOn && !relief && (
               <div className="globe-synop">
-                <select value={synopParam} onChange={(e) => setSynopParam(e.target.value as SynopParamId)} aria-label="Messgröße der Stationen">
+                <select
+                  value={synopParam}
+                  onChange={(e) => {
+                    setSynopParam(e.target.value as SynopParamId)
+                    setSynopSync(true)
+                  }}
+                  aria-label="Messgröße der Stationen"
+                >
                   {SYNOP_PARAMS.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.label}
@@ -1454,6 +1515,15 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
                         ? 'Meldungen nicht ladbar'
                         : 'keine Meldungen vorhanden'}
                 </span>
+                {synopMatched && shownMs != null && (
+                  <span title="Darunter liegt das passende Feld von ECMWF IFS 0,25° — beim Einschalten und beim Wechsel der Größe auf den Termin der Meldungen gestellt.">
+                    Darunter: ECMWF IFS, {variableLabel(variable, interval)} · {utcHour(shownMs)}
+                    {synopTermMs != null && synopTermMs !== shownMs && (
+                      <span className="globe-warn"> ⚠ Messung {utcHour(synopTermMs)}</span>
+                    )}
+                    {synopDef.rrHours === 1 && <span className="globe-warn"> ⚠ Modell nur in 3-h-Mengen</span>}
+                  </span>
+                )}
               </div>
             )}
             <label
@@ -1703,4 +1773,11 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
       </span>
     </div>
   )
+}
+
+/** „15 UTC", mit Tag, wenn nicht heute */
+function utcHour(ms: number): string {
+  const d = new Date(ms)
+  const hh = `${String(d.getUTCHours()).padStart(2, '0')}${d.getUTCMinutes() ? `:${String(d.getUTCMinutes()).padStart(2, '0')}` : ''} UTC`
+  return d.toISOString().slice(0, 10) === new Date().toISOString().slice(0, 10) ? hh : `${d.getUTCDate()}.${d.getUTCMonth() + 1}. ${hh}`
 }

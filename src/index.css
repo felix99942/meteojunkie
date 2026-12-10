@@ -7517,6 +7517,12 @@ button:focus-visible {
   text-align: right;
 }
 
+.synop-popup .synop-popup-model {
+  padding-top: 3px;
+  border-top: 1px solid var(--border);
+  color: var(--ink-secondary);
+}
+
 .globe-synop {
   display: flex;
   flex-direction: column;

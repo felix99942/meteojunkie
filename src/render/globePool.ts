@@ -20,6 +20,11 @@ export interface FieldSource {
   encoding?: 'rgb3' | 'uv8' | 'phase' | 'category' | 'sigwx'
   /** Intervall des Werts in Stunden; wählt beim Niederschlag die Farbskala */
   interval?: number
+  /**
+   * Abgeleitete Summe (`precip6/12/24`): das Feld ist die Summe dieser Teile,
+   * gespeichert mit `lo`/`step` oben. `url` ist dann nur der Cache-Schlüssel.
+   */
+  parts?: { url: string; lo: number; step: number }[]
 }
 
 /**
