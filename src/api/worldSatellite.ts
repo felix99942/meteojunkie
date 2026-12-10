@@ -2,6 +2,7 @@
 // Termine je Satellit und die Temperatur am Mauszeiger. Gebraucht auf der Flugwetter-Kugel
 // und im Satellitenbereich („Wolkenobergrenzen weltweit").
 
+import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   EUMETVIEW_IR_MAX,
@@ -112,4 +113,53 @@ export async function worldIrReadout(times: SatTimes, lat: number, lon: number):
     return { kind: 'value', value: v, sat, time, ...(clipped ? { clipped } : {}) }
   }
   return { kind: 'nodata' }
+}
+
+/**
+ * Liegt der Zeiger auf der Kugel? Neben ihr gibt MapLibre den nächsten Punkt am Horizont
+ * zurück; zurückprojiziert landet der dann woanders als der Zeiger.
+ */
+export function onGlobe(
+  map: { project: (ll: { lng: number; lat: number }) => { x: number; y: number } },
+  e: { point: { x: number; y: number }; lngLat: { lng: number; lat: number } },
+): boolean {
+  const back = map.project(e.lngLat)
+  return Math.hypot(back.x - e.point.x, back.y - e.point.y) < 3
+}
+
+/** Zeigerposition: geografisch für die Abfrage, in Pixeln der Karte für die Anzeige. */
+export interface MapPointer {
+  lat: number
+  lon: number
+  x: number
+  y: number
+}
+
+/**
+ * Wert am Zeiger: auf 0,01° gerundet und 120 ms entprellt — jede Abfrage bei EUMETView ist
+ * ein Netzabruf, bei GIBS liest sie aus einer zwischengespeicherten Kachel. Liefert null,
+ * solange der Wert zur aktuellen Stelle noch nicht da ist (nie den der vorigen Stelle).
+ */
+export function useWorldIrAt(times: SatTimes | undefined, pointer: { lat: number; lon: number } | null): WorldIrReadout | null {
+  const timesKey = times ? Object.values(times).join('|') : null
+  const rKey = pointer && timesKey ? `${timesKey}/${pointer.lat.toFixed(2)}/${pointer.lon.toFixed(2)}` : null
+  const [readout, setReadout] = useState<{ key: string; r: WorldIrReadout } | null>(null)
+  const lat = pointer?.lat
+  const lon = pointer?.lon
+  useEffect(() => {
+    if (!rKey || !times || lat == null || lon == null) return
+    let live = true
+    const t = setTimeout(() => {
+      worldIrReadout(times, lat, lon)
+        .then((r) => live && setReadout({ key: rKey, r }))
+        .catch(() => live && setReadout({ key: rKey, r: { kind: 'nodata' } }))
+    }, 120)
+    return () => {
+      live = false
+      clearTimeout(t)
+    }
+    // lat/lon nur über rKey (gerundet): sonst fragte jede Mausbewegung neu ab
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rKey])
+  return readout && readout.key === rKey ? readout.r : null
 }

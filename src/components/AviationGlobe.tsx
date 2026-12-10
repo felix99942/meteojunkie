@@ -15,6 +15,8 @@ import { registerGlobeProtocol } from '../render/globeProtocol'
 import { GLOBE_TILE_SIZE } from '../render/globeTiles'
 import { globeFieldSource } from '../api/globeData'
 import { WindBarbs, type WindSampler } from '../render/windBarbs'
+import { onGlobe, useWorldIrAt, type MapPointer, type SatTimes } from '../api/worldSatellite'
+import { CloudTopTip } from './CloudTopTip'
 import {
   CATEGORY_COLORS,
   NO_CATEGORY_COLOR,
@@ -88,7 +90,13 @@ export function AviationGlobe({
   fieldMaxZoom,
   probe,
   windSampler,
+  satTimes,
 }: {
+  /**
+   * Termine der fünf Satelliten, solange das Infrarotbild an ist: dann steht die Temperatur
+   * der Wolkenobergrenze als Schild am Mauszeiger (`CloudTopTip`). Sonst undefined.
+   */
+  satTimes?: SatTimes
   /** Wert der Wetterkarte am Zeiger (Text und Stufe), oder null ohne Karte. */
   probe: ((lat: number, lon: number) => ProbeResult | null) | null
   /** Windfiedern der gewählten Fläche, oder null. */
@@ -115,7 +123,9 @@ export function AviationGlobe({
   const mapRef = useRef<maplibregl.Map | null>(null)
   const readyRef = useRef(false)
   // Aktuelle Daten für die Ereignisse der Karte (die nur einmal angehängt werden)
-  const [probeAt, setProbeAt] = useState<{ lat: number; lon: number } | null>(null)
+  const [probeAt, setProbeAt] = useState<MapPointer | null>(null)
+  // Über einer Station oder SIGMET-Fläche steht deren Tooltip — das Wolkenschild weicht dann
+  const [overFeature, setOverFeature] = useState(false)
   const barbsRef = useRef<WindBarbs | null>(null)
   const pointsRef = useRef(points)
   const sigmetsRef = useRef(sigmets)
@@ -189,7 +199,8 @@ export function AviationGlobe({
     // Überfahren: Station hat Vorrang vor der SIGMET-Fläche darunter
     map.on('mousemove', (e) => {
       if (!readyRef.current) return
-      setProbeAt({ lat: e.lngLat.lat, lon: e.lngLat.wrap().lng })
+      // neben der Kugel (im All) kein Wert, weder Wetterkarte noch Wolkenobergrenze
+      setProbeAt(onGlobe(map, e) ? { lat: e.lngLat.lat, lon: e.lngLat.wrap().lng, x: e.point.x, y: e.point.y } : null)
       const hit = map.queryRenderedFeatures(e.point, { layers: ['metars'] })[0]
       if (hit) {
         const p = pointsRef.current.find((x) => x.id === hit.properties?.id)
@@ -200,6 +211,7 @@ export function AviationGlobe({
             .setHTML(`<strong>${esc(p.id)}</strong> ${p.cat ?? ''}<br><code>${esc(p.raw)}</code>`)
             .addTo(map)
         }
+        setOverFeature(true)
         return
       }
       map.getCanvas().style.cursor = ''
@@ -214,6 +226,7 @@ export function AviationGlobe({
           )
           .addTo(map)
       } else popup.remove()
+      setOverFeature(!!s)
     })
     map.on('mouseout', () => {
       popup.remove()
@@ -311,9 +324,18 @@ export function AviationGlobe({
   }, [windSampler])
 
   const shown = probe && probeAt ? probe(probeAt.lat, probeAt.lon) : null
+  const irAt = useWorldIrAt(satTimes, satTimes ? probeAt : null)
   return (
     <>
       <div ref={containerRef} className="avwx-globe" />
+      {satTimes && probeAt && !overFeature && (
+        <CloudTopTip
+          pointer={probeAt}
+          readout={irAt}
+          width={containerRef.current?.clientWidth ?? 0}
+          height={containerRef.current?.clientHeight ?? 0}
+        />
+      )}
       {probe && (
         <div className="avwx-probe">
           {shown ? (

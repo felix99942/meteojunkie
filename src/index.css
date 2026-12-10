@@ -5141,6 +5141,31 @@ button:focus-visible {
   color: var(--ink-muted);
 }
 
+/* Temperatur der Wolkenobergrenze als Schild AM MAUSZEIGER (`CloudTopTip`, Satellit
+   „Wolkenobergrenzen weltweit" und Flugwetter-Kugel). Lage per Inline-Stil aus der
+   Zeigerposition; über allem auf der Karte, aber durchlässig für die Maus. */
+.cloudtop-tip {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 8px;
+  background: rgba(16, 17, 19, 0.88);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  pointer-events: none;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.cloudtop-tip strong {
+  font-size: 17px;
+  color: var(--ink);
+}
+
 .globe-msg {
   position: absolute;
   top: 50%;

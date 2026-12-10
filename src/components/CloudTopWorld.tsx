@@ -11,7 +11,8 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { EMPTY_FC, loadBasemap, MODEL_MAP_STYLE, OVERLAY_INSERT_BEFORE } from '../render/basemap'
 import { GEO_SATS, IR_COLORMAP_URL, SAT_MAX_ZOOM } from '../config/aviationSatellite'
 import { avsatTemplate, registerAvsatProtocol, setSatTimes } from '../render/aviationSatTiles'
-import { useSatTimes, worldIrReadout, type WorldIrReadout } from '../api/worldSatellite'
+import { onGlobe, useSatTimes, useWorldIrAt, type MapPointer } from '../api/worldSatellite'
+import { CloudTopTip } from './CloudTopTip'
 import { loadGibsColormap } from '../api/gibsReadout'
 import type { ColorStop } from '../config/gibsReadout'
 
@@ -42,8 +43,7 @@ export function CloudTopWorld({ select }: { select: ReactNode }) {
   const mapRef = useRef<maplibregl.Map | null>(null)
   const [ready, setReady] = useState(false)
   const times = useSatTimes(true)
-  const [pointer, setPointer] = useState<{ lat: number; lon: number } | null>(null)
-  const [readout, setReadout] = useState<{ key: string; r: WorldIrReadout } | null>(null)
+  const [pointer, setPointer] = useState<MapPointer | null>(null)
   const [stops, setStops] = useState<ColorStop[]>([])
 
   useEffect(() => {
@@ -76,7 +76,10 @@ export function CloudTopWorld({ select }: { select: ReactNode }) {
         .catch((err: unknown) => console.error('[basemap world]', err))
       setReady(true)
     })
-    map.on('mousemove', (e) => setPointer({ lat: e.lngLat.lat, lon: e.lngLat.wrap().lng }))
+    // Neben der Kugel (im All) liefert MapLibre den nächsten Punkt am Horizont — dort kein Wert
+    map.on('mousemove', (e) =>
+      setPointer(onGlobe(map, e) ? { lat: e.lngLat.lat, lon: e.lngLat.wrap().lng, x: e.point.x, y: e.point.y } : null),
+    )
     map.on('mouseout', () => setPointer(null))
     return () => {
       map.remove()
@@ -96,23 +99,8 @@ export function CloudTopWorld({ select }: { select: ReactNode }) {
     map.addLayer({ id: 'avsat', type: 'raster', source: 'avsat', paint: { 'raster-fade-duration': 0 } }, OVERLAY_INSERT_BEFORE)
   }, [ready, key, times.data])
 
-  // Wert am Zeiger: auf ~0,05° gerundet und kurz entprellt — jede Abfrage bei EUMETView
-  // ist ein Netzabruf, bei GIBS liest sie aus einer zwischengespeicherten Kachel
-  const rKey = pointer && key ? `${key}/${pointer.lat.toFixed(2)}/${pointer.lon.toFixed(2)}` : null
-  useEffect(() => {
-    if (!rKey || !pointer || !times.data) return
-    let live = true
-    const t = setTimeout(() => {
-      worldIrReadout(times.data, pointer.lat, pointer.lon)
-        .then((r) => live && setReadout({ key: rKey, r }))
-        .catch(() => live && setReadout({ key: rKey, r: { kind: 'nodata' } }))
-    }, 120)
-    return () => {
-      live = false
-      clearTimeout(t)
-    }
-  }, [rKey, pointer, times.data])
-  const shown = readout && readout.key === rKey ? readout.r : null
+  // Wert am Zeiger: als Schild direkt neben der Maus (`CloudTopTip`)
+  const shown = useWorldIrAt(times.data, pointer)
 
   const legend = useMemo(() => (stops.length ? legendStops(stops) : []), [stops])
 
@@ -135,31 +123,18 @@ export function CloudTopWorld({ select }: { select: ReactNode }) {
       </div>
       <div className="radar-body">
         <div className="radar-container" ref={containerRef} />
-        <div className="globe-readout satellite-readout">
-          {!pointer ? (
+        {!pointer ? (
+          <div className="globe-readout satellite-readout">
             <span className="globe-readout-pos">Zeiger auf das Bild: Temperatur der Wolkenobergrenze ablesen</span>
-          ) : shown?.kind === 'value' ? (
-            <>
-              <span>
-                Wolkenobergrenze{' '}
-                <b>
-                  {shown.clipped === 'warm' ? '≥ ' : shown.clipped === 'cold' ? '≤ ' : ''}
-                  {minus(shown.value)} °C
-                </b>
-              </span>
-              <span className="globe-readout-pos">
-                {shown.sat.label} {hhmm(shown.time)}
-                {shown.sat.source === 'eumetview' ? ' · aus Grauwert geeicht, ±3–5 K' : ''}
-              </span>
-            </>
-          ) : shown?.kind === 'ambiguous' ? (
-            <span>Wolkenrand — kein eindeutiger Wert</span>
-          ) : shown ? (
-            <span>kein Wert (außerhalb der Satellitenbilder)</span>
-          ) : (
-            <span className="globe-readout-pos">…</span>
-          )}
-        </div>
+          </div>
+        ) : (
+          <CloudTopTip
+            pointer={pointer}
+            readout={shown}
+            width={containerRef.current?.clientWidth ?? 0}
+            height={containerRef.current?.clientHeight ?? 0}
+          />
+        )}
         {legend.length > 0 && (
           <div className="radar-legend" title="Helligkeitstemperatur im Infrarotfenster ≈ Temperatur der Wolkenobergrenze; ohne Wolken die des Bodens bzw. Meeres">
             <span className="radar-legend-cap">Wolkenobergrenze (°C) — je kälter, desto höher</span>

@@ -128,5 +128,11 @@
   Nullgradgrenze in m und ft, Wind als Richtung/Knoten (Luftfahrt) plus km/h. Bei den
   Windkarten Windfiedern derselben Fläche (`WindBarbs` der Modellkarten, aus `uv{p}`).
   Die Felder dafür lädt der Hauptthread (`loadGlobeField`), die Kacheln weiter der Pool.
+- **Wolkenobergrenze am Zeiger** (2026-12-10, auf Wunsch): bei eingeschaltetem
+  Infrarotbild steht die Temperatur der Wolkenobergrenze als Schild direkt am Mauszeiger —
+  dasselbe Schild wie im Satellitenbereich (`CloudTopTip`, Wert aus `worldIrReadout`,
+  Einzelheiten in `docs/satellit.md`). Über einer Station oder SIGMET-Fläche weicht es
+  deren Tooltip. Neben der Kugel gibt es jetzt weder diesen noch den Wetterkarten-Wert
+  (`onGlobe`).
 
 - **Pflichthinweis** in der Kopfzeile: keine amtliche Flugwetterberatung.

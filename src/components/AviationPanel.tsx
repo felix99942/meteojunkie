@@ -286,6 +286,7 @@ export function AviationPanel() {
             fieldMaxZoom={getGlobeModel('ecmwf-ifs').maxzoom}
             probe={probe}
             windSampler={windSampler}
+            satTimes={showSat ? satTimes.data : undefined}
           />
           <div className="avwx-layers">
             <label title="Infrarot 10,3–10,8 µm von fünf geostationären Satelliten: je Länge der nächste. Farben der NASA-Tabelle: grau = warm/tief, bunt ab etwa −30 °C = hohe, kalte Wolkenobergrenzen (Gewittertürme rot bis weiß).">

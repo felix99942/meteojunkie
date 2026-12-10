@@ -556,3 +556,10 @@
   Himawari-Produkt), MTG/IODC per GetFeatureInfo aus dem Rohwert über die lineare Eichung
   (±3–5 K, an den Enden −73/+25 °C abgeschnitten → „≤"/„≥"). Auf 0,01° gerundet und
   120 ms entprellt; über 72° Breite kein Wert.
+  **Seit 2026-12-10 als Schild DIREKT AM MAUSZEIGER** (`components/CloudTopTip.tsx`,
+  Hook `useWorldIrAt` in `api/worldSatellite.ts`, auf Wunsch) statt oben mittig: beim
+  Ablesen liegt der Blick auf der Wolke unter dem Zeiger. Rechts unterhalb des Zeigers,
+  am rechten/unteren Rand umgeklappt; ohne Wert (Lücke, Pol) kein Schild statt „kein
+  Wert" — das flackerte über jeder Lücke. **Neben der Kugel (im All) kein Wert**
+  (`onGlobe`): MapLibre liefert dort den nächsten Horizontpunkt, vorher stand im Schwarz
+  eine Temperatur. Erkannt durch Zurückprojizieren (> 3 px Abstand = nicht auf der Kugel).
