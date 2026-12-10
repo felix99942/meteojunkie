@@ -563,9 +563,15 @@
   Wert" — das flackerte über jeder Lücke. **Neben der Kugel (im All) kein Wert**
   (`onGlobe`): MapLibre liefert dort den nächsten Horizontpunkt, vorher stand im Schwarz
   eine Temperatur. Erkannt durch Zurückprojizieren (> 3 px Abstand = nicht auf der Kugel).
-  **Am selben Tag behoben: dauerhaft „…"** (gemeldet, auch über kräftigen Gewittern). Die
-  Abfrage hing an der auf 0,01° gerundeten Lage — herausgezoomt weniger als ein Pixel. Jedes
-  Zittern der ruhenden Hand verwarf die laufende Abfrage (gemessen: 1 px alle 200 ms → nie ein
-  Wert, nur bei völlig stiller Maus). Jetzt fragt `useWorldIrAt` erst neu, wenn der Zeiger sich
-  mehr als ~4 Bildschirmpixel (`pointerTolerance`, je nach Zoom 0,005–2°) vom zuletzt
-  abgefragten Punkt entfernt hat, und zeigt das Ergebnis, solange er bis ~8 px daneben steht.
+  **Am selben Tag umgebaut: Wert ohne Wartezeit** (gemeldet: erst dauerhaft „…" — jedes
+  Zittern der ruhenden Hand verwarf die Einzelabfrage —, dann „nur mit Verzögerung"). Statt
+  je Punkt einen Netzabruf (EUMETView GetFeatureInfo 0,3–1,5 s, entprellt) liest
+  `worldIrValue` jetzt aus der Kachel der Stufe 6 (~600 km) des Satelliten, der dort
+  gewinnt — einmal je Gegend geladen (GOES gemessen 434 ms), danach jede Mausbewegung sofort
+  wie bei den Modellfeldern (2–13 ms). Höchstens 4 Abrufe gleichzeitig, 48 Kacheln gemerkt.
+  Gegen die frühere Einzelabfrage über 180 Punkte: GOES/Himawari identisch, Meteosat im
+  Median 0,4–0,7 K, an scharfen Wolkenrändern einzelne Pixel mehr. Bis die feine Kachel da
+  ist, überbrückt der Wert aus dem SICHTBAREN Bild (`cachedIrValue` in
+  `render/aviationSatTiles.ts`: das Kachelprotokoll merkt sich Quellpixel und Sieger je
+  Pixel) — für GIBS erst ab Stufe 5: beim Verkleinern mittelt GIBS die FARBEN, eine
+  Mischfarbe der bunten Skala ist keine Temperatur (gemessen −75 statt 19 °C).

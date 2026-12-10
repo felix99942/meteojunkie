@@ -1,7 +1,7 @@
 // Temperatur der Wolkenobergrenze DIREKT AM MAUSZEIGER (2026-12-10, auf Wunsch): im
 // Satellitenbereich („Wolkenobergrenzen weltweit") und auf der Flugwetter-Kugel. Der Blick
 // liegt beim Ablesen auf der Wolke unter dem Zeiger — eine Anzeige am Kartenrand zwingt
-// ihn jedes Mal weg. Der Wert kommt aus `worldIrReadout` (`api/worldSatellite.ts`).
+// ihn jedes Mal weg. Der Wert kommt aus `useWorldIrAt` (`api/worldSatellite.ts`).
 
 import type { MapPointer, WorldIrReadout } from '../api/worldSatellite'
 

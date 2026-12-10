@@ -7,7 +7,10 @@
 import maplibregl from 'maplibre-gl'
 import {
   buildGreyLut,
+  EUMETVIEW_IR_MAX,
+  EUMETVIEW_IR_MIN,
   GEO_SATS,
+  greyToCelsius,
   IR_COLORMAP_URL,
   lonDistance,
   satLatWeight,
@@ -17,8 +20,9 @@ import {
   tileColumnLon,
   tileNeedsSat,
   tileRowLat,
+  type GeoSat,
 } from '../config/aviationSatellite'
-import { parseGibsColormap } from '../config/gibsReadout'
+import { parseGibsColormap, tilePixel, valueAtPixel, type ColorStop } from '../config/gibsReadout'
 
 export const AVSAT_PROTOCOL = 'avsat'
 const SIZE = 256
@@ -28,6 +32,11 @@ let times: Record<string, string | undefined> = {}
 
 export function setSatTimes(next: Record<string, string | undefined>): void {
   times = next
+}
+
+/** Kennung eines Terminsatzes: ändert sie sich, gelten gemerkte Kacheln nicht mehr. */
+function timesKeyOf(t: Record<string, string | undefined>): string {
+  return GEO_SATS.map((s) => t[s.id] ?? '-').join('|')
 }
 
 /** Kachelvorlage; `key` wechselt mit den Terminen, damit MapLibre neu lädt. */
@@ -40,10 +49,15 @@ export function avsatTemplate(key: string): string {
  * Fehlt die Farbtabelle, bleibt Meteosat grau — lieber uneinheitlich als leer.
  */
 let lutPromise: Promise<Uint8Array | null> | null = null
+/** Dieselbe Farbtabelle als Stufen — für den Wert am Zeiger aus GIBS-Pixeln. */
+let irStops: ColorStop[] | null = null
 function greyLut(): Promise<Uint8Array | null> {
   lutPromise ??= fetch(IR_COLORMAP_URL)
     .then((r) => (r.ok ? r.text() : Promise.reject(new Error(`HTTP ${r.status}`))))
-    .then((xml) => buildGreyLut(parseGibsColormap(xml)))
+    .then((xml) => {
+      irStops = parseGibsColormap(xml)
+      return buildGreyLut(irStops)
+    })
     .catch((err: unknown) => {
       console.error('[avsat] Farbtabelle', err)
       lutPromise = null
@@ -70,7 +84,65 @@ async function loadPixels(url: string, signal: AbortSignal): Promise<Uint8Clampe
   }
 }
 
+/**
+ * WERT AM ZEIGER OHNE NETZABRUF (2026-12-10, auf Wunsch: „wie bei reltop"): je fertig
+ * zusammengesetzter Kachel bleiben die Quellpixel und, je Pixel, der Satellit, der dort
+ * gewonnen hat. Der Wert unter der Maus kommt so SOFORT aus dem Bild, das man sieht —
+ * überbrückt, bis die feine Kachel für `worldIrValue` (`api/worldSatellite.ts`) da ist.
+ */
+interface TileValues {
+  timesKey: string
+  sources: (Uint8ClampedArray | null)[]
+  /** Satellit je Pixel als Index + 1, 0 = kein Bild */
+  winner: Uint8Array
+}
+const TILE_VALUES_MAX = 40
+const tileValues = new Map<string, TileValues>()
+
+function rememberTile(z: number, x: number, y: number, v: TileValues): void {
+  const key = `${z}/${x}/${y}`
+  tileValues.delete(key)
+  tileValues.set(key, v)
+  while (tileValues.size > TILE_VALUES_MAX) tileValues.delete(tileValues.keys().next().value!)
+}
+
+export type CachedIrValue =
+  | { kind: 'value'; value: number; sat: GeoSat; time: string; clipped?: 'warm' | 'cold' }
+  | { kind: 'ambiguous'; sat: GeoSat; time: string }
+  | { kind: 'nodata' }
+
+/**
+ * Wert am Punkt aus der feinsten schon geladenen Kachel des AKTUELLEN Terminsatzes, oder
+ * undefined, wenn dort keine liegt (dann bleibt nur der Netzabruf).
+ */
+export function cachedIrValue(t: Record<string, string | undefined>, lat: number, lon: number): CachedIrValue | undefined {
+  const key = timesKeyOf(t)
+  for (let z = 6; z >= 0; z--) {
+    const { x, y, px, py } = tilePixel(lat, lon, z, SIZE)
+    const tv = tileValues.get(`${z}/${x}/${y}`)
+    if (!tv || tv.timesKey !== key) continue
+    const w = tv.winner[py * SIZE + px]
+    if (!w) return { kind: 'nodata' }
+    const sat = GEO_SATS[w - 1]
+    const src = tv.sources[w - 1] as Uint8ClampedArray
+    const time = t[sat.id] ?? ''
+    if (sat.source === 'eumetview') {
+      const v = greyToCelsius(src[(py * SIZE + px) * 4])
+      const clipped = v >= EUMETVIEW_IR_MAX - 0.01 ? 'warm' : v <= EUMETVIEW_IR_MIN + 0.01 ? 'cold' : undefined
+      return { kind: 'value', value: v, sat, time, ...(clipped ? { clipped } : {}) }
+    }
+    // GIBS mittelt beim Verkleinern die FARBEN — eine Mischfarbe der bunten Skala ist keine
+    // Temperatur (gemessen: −75 statt 19 °C). Erst ab Stufe 5 taugt das Bild dafür.
+    if (!irStops || z < 5) return undefined
+    const v = valueAtPixel(src, SIZE, px, py, irStops)
+    if (v === 'none') return { kind: 'nodata' }
+    return v == null ? { kind: 'ambiguous', sat, time } : { kind: 'value', value: v, sat, time }
+  }
+  return undefined
+}
+
 async function compose(z: number, x: number, y: number, signal: AbortSignal): Promise<ImageBitmap> {
+  const tKey = timesKeyOf(times)
   const lut = await greyLut()
   const sources = await Promise.all(
     GEO_SATS.map((sat) => {
@@ -81,6 +153,7 @@ async function compose(z: number, x: number, y: number, signal: AbortSignal): Pr
   )
   const out = new ImageData(SIZE, SIZE)
   const dst = out.data
+  const winner = new Uint8Array(SIZE * SIZE)
   const rowWeight = new Float32Array(SIZE)
   for (let py = 0; py < SIZE; py++) rowWeight[py] = satLatWeight(tileRowLat(z, y, py, SIZE))
   const rgb = (i: number, o: number, c: number): number => {
@@ -112,8 +185,11 @@ async function compose(z: number, x: number, y: number, signal: AbortSignal): Pr
       const ib = b >= 0 ? order[b] : ia
       for (let c = 0; c < 3; c++) dst[o + c] = w * rgb(ia, o, c) + (1 - w) * rgb(ib, o, c)
       dst[o + 3] = (sources[ia] as Uint8ClampedArray)[o + 3] * fade
+      // Wert am Zeiger: der Satellit mit dem größeren Anteil an der Mischung
+      winner[py * SIZE + px] = (w >= 0.5 ? ia : ib) + 1
     }
   }
+  rememberTile(z, x, y, { timesKey: tKey, sources, winner })
   return createImageBitmap(out)
 }
 

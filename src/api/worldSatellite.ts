@@ -2,7 +2,7 @@
 // Termine je Satellit und die Temperatur am Mauszeiger. Gebraucht auf der Flugwetter-Kugel
 // und im Satellitenbereich („Wolkenobergrenzen weltweit").
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   EUMETVIEW_IR_MAX,
@@ -14,12 +14,14 @@ import {
   IR_COLORMAP_URL,
   parseEumetviewLatest,
   parseGibsLatest,
-  rawToCelsius,
+  satTileUrl,
   SAT_FADE_END,
   satOrder,
   type GeoSat,
 } from '../config/aviationSatellite'
-import { gibsLayerReadout } from './gibsReadout'
+import { loadGibsColormap } from './gibsReadout'
+import { tilePixel, valueAtPixel, type ColorStop } from '../config/gibsReadout'
+import { cachedIrValue } from '../render/aviationSatTiles'
 
 export type SatTimes = Record<string, string | undefined>
 
@@ -59,56 +61,92 @@ export type WorldIrReadout =
   | { kind: 'ambiguous'; sat: GeoSat; time: string }
   | { kind: 'nodata' }
 
-const GIBS_SPEC = { colormap: IR_COLORMAP_URL, tileMatrix: 'GoogleMapsCompatible_Level6', zoom: 6 }
+/**
+ * WERT AM ZEIGER AUS FEINEN KACHELN (seit 2026-12-10, vorher je Punkt ein Netzabruf mit
+ * 0,3–1,5 s Wartezeit): je Satellit die Kachel der Stufe 6 (~600 km, Pixel ~2–4 km), die das
+ * Bild ohnehin liefert — einmal geladen, liest jede Mausbewegung darin ohne Netz, wie bei
+ * den Modellfeldern. GIBS über die NASA-Farbtabelle (`valueAtPixel`), EUMETView über das
+ * angezeigte Grau und die lineare Eichung. Gegen die frühere Einzelabfrage gemessen (180
+ * Punkte): GOES/Himawari identisch, Meteosat im Median 0,4–0,7 K, an scharfen Wolkenrändern
+ * einzelne Pixel mehr — innerhalb der ohnehin genannten ±3–5 K.
+ */
+const READ_ZOOM = 6
+const READ_TILES_MAX = 48
+/** Gleichzeitige Kachelabrufe fürs Ablesen — ein schneller Wisch über die Kugel lädt sonst Dutzende */
+const READ_LOADS_MAX = 4
+const readTiles = new Map<string, Uint8ClampedArray | null | Promise<void>>()
+let readLoads = 0
+let irStops: ColorStop[] | null = null
 
-/** Rohwert per GetFeatureInfo (MTG `GRAY_INDEX` = Rohwert, IODC `RED_BAND` = angezeigtes Grau). */
-async function eumetviewValue(sat: GeoSat, time: string, lat: number, lon: number): Promise<number | null> {
-  const d = 0.02
-  const q = new URLSearchParams({
-    service: 'WMS',
-    version: '1.3.0',
-    request: 'GetFeatureInfo',
-    layers: sat.layer,
-    query_layers: sat.layer,
-    styles: '',
-    crs: 'EPSG:4326',
-    // WMS 1.3.0 + EPSG:4326: Achsen in Breite, Länge
-    bbox: [lat - d, lon - d, lat + d, lon + d].map((v) => v.toFixed(4)).join(','),
-    width: '3',
-    height: '3',
-    i: '1',
-    j: '1',
-    info_format: 'application/json',
-    time,
-  })
-  const r = await fetch(`https://view.eumetsat.int/geoserver/wms?${q.toString()}`)
-  if (!r.ok) throw new Error(`EUMETView: HTTP ${r.status}`)
-  const j = (await r.json()) as { features?: { properties?: Record<string, number> }[] }
-  const p = j.features?.[0]?.properties
-  if (!p) return null
-  if (typeof p.GRAY_INDEX === 'number') return p.GRAY_INDEX > 0 ? rawToCelsius(p.GRAY_INDEX) : null
-  if (typeof p.RED_BAND === 'number') return p.RED_BAND > 0 ? greyToCelsius(p.RED_BAND) : null
-  return null
+function readTile(url: string, onLoad: () => void): Uint8ClampedArray | null | undefined {
+  const hit = readTiles.get(url)
+  if (hit instanceof Promise) {
+    void hit.then(onLoad)
+    return undefined
+  }
+  if (hit !== undefined) {
+    readTiles.delete(url)
+    readTiles.set(url, hit)
+    return hit
+  }
+  if (readLoads >= READ_LOADS_MAX) return undefined
+  readLoads++
+  const p = (async () => {
+    try {
+      const r = await fetch(url)
+      if (!r.ok) throw new Error(`HTTP ${r.status}`)
+      // ohne Farbraumumrechnung und Vormultiplikation — sonst sind es nicht mehr die Tabellenfarben
+      const bmp = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })
+      const c = new OffscreenCanvas(256, 256)
+      const ctx = c.getContext('2d', { willReadFrequently: true })!
+      ctx.drawImage(bmp, 0, 0, 256, 256)
+      bmp.close()
+      readTiles.set(url, ctx.getImageData(0, 0, 256, 256).data)
+    } catch {
+      readTiles.set(url, null)
+    } finally {
+      readLoads--
+      while (readTiles.size > READ_TILES_MAX) readTiles.delete(readTiles.keys().next().value!)
+    }
+  })()
+  readTiles.set(url, p)
+  void p.then(onLoad)
+  return undefined
 }
 
 /**
- * Wolkenobergrenzen-Temperatur am Punkt — vom selben Satelliten, den das Bild dort zeigt
- * (der nächste mit Daten, `satOrder`). GIBS über die Farbtabelle, EUMETView über den Rohwert.
+ * Temperatur der Wolkenobergrenze am Punkt, vom selben Satelliten, den das Bild dort zeigt
+ * (der nächste mit Daten, `satOrder`). undefined = die nötige Kachel lädt noch; `onLoad`
+ * meldet, wenn sie da ist.
  */
-export async function worldIrReadout(times: SatTimes, lat: number, lon: number): Promise<WorldIrReadout> {
+export function worldIrValue(times: SatTimes, lat: number, lon: number, onLoad: () => void): WorldIrReadout | undefined {
   // polwärts ausgeblendet (`satLatWeight`) — dort gibt es auch keinen Wert
   if (Math.abs(lat) >= SAT_FADE_END) return { kind: 'nodata' }
+  if (!irStops) {
+    void loadGibsColormap(IR_COLORMAP_URL).then((st) => {
+      irStops = st
+      onLoad()
+    })
+    return undefined
+  }
+  const { x, y, px, py } = tilePixel(lat, lon, READ_ZOOM)
   for (const i of satOrder(lon)) {
     const sat = GEO_SATS[i]
     const time = times[sat.id]
     if (!time) continue
+    const url = satTileUrl(sat, READ_ZOOM, x, y, time)
+    if (!url) continue
+    const d = readTile(url, onLoad)
+    if (d === undefined) return undefined
+    if (d === null) continue
+    const o = (py * 256 + px) * 4
+    if (d[o + 3] < 8) continue
     if (sat.source === 'gibs') {
-      const r = await gibsLayerReadout(sat.layer, GIBS_SPEC, Date.parse(time), lat, lon)
-      if (r.kind === 'nodata') continue
-      return r.kind === 'value' ? { kind: 'value', value: r.value, sat, time } : { kind: 'ambiguous', sat, time }
+      const v = valueAtPixel(d, 256, px, py, irStops)
+      if (v === 'none') continue
+      return v == null ? { kind: 'ambiguous', sat, time } : { kind: 'value', value: v, sat, time }
     }
-    const v = await eumetviewValue(sat, time, lat, lon)
-    if (v == null) continue
+    const v = greyToCelsius(d[o])
     const clipped = v >= EUMETVIEW_IR_MAX - 0.01 ? 'warm' : v <= EUMETVIEW_IR_MIN + 0.01 ? 'cold' : undefined
     return { kind: 'value', value: v, sat, time, ...(clipped ? { clipped } : {}) }
   }
@@ -133,67 +171,20 @@ export interface MapPointer {
   lon: number
   x: number
   y: number
-  /** Wie viel Grad wenige Bildschirmpixel hier ausmachen (`pointerTolerance`). */
-  tol?: number
-}
-
-/** Abstand zweier Punkte in Grad (Länge mit cos φ verkürzt, über die Datumsgrenze). */
-export function geoDistDeg(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
-  let dLon = Math.abs(a.lon - b.lon) % 360
-  if (dLon > 180) dLon = 360 - dLon
-  return Math.hypot(a.lat - b.lat, dLon * Math.cos((((a.lat + b.lat) / 2) * Math.PI) / 180))
-}
-
-/** Grad für `px` Bildschirmpixel am Zeiger — je nach Zoom 0,005° bis 2°. */
-export function pointerTolerance(
-  map: { unproject: (p: [number, number]) => { lng: number; lat: number } },
-  e: { point: { x: number; y: number }; lngLat: { lng: number; lat: number } },
-  px = 4,
-): number {
-  const o = map.unproject([e.point.x + px, e.point.y])
-  const d = geoDistDeg({ lat: e.lngLat.lat, lon: e.lngLat.lng }, { lat: o.lat, lon: o.lng })
-  return Math.min(2, Math.max(0.005, Number.isFinite(d) ? d : 0.05))
 }
 
 /**
- * Wert am Zeiger. Eine NEUE Abfrage erst, wenn sich der Zeiger um mehr als `tol` (wenige
- * Pixel) vom zuletzt abgefragten Punkt entfernt hat, dann 120 ms entprellt — jede Abfrage
- * bei EUMETView ist ein Netzabruf. Ein Ergebnis wird gezeigt, solange der Zeiger nahe an
- * seinem Punkt ist; sonst null (nie der Wert einer anderen Stelle).
+ * Wert am Zeiger, bei jeder Mausbewegung neu und OHNE Wartezeit gelesen (`worldIrValue`).
+ * Lädt die feine Kachel der Gegend noch (einmal je ~600 km), steht bis dahin der Wert aus
+ * dem gerade sichtbaren Bild da (`cachedIrValue`), sonst null.
  *
- * Vorher hing beides an der auf 0,01° gerundeten Lage: bei herausgezoomter Kugel ist das
- * weniger als ein Pixel, jedes Zittern der ruhenden Hand verwarf die laufende Abfrage, und
- * es stand dauerhaft „…" da (gemeldet 2026-12-10, gemessen 72 Abrufe in 3 s ohne Wert).
+ * Vorher je Punkt ein Netzabruf, 120 ms entprellt und an die auf 0,01° gerundete Lage
+ * gebunden — herausgezoomt weniger als ein Pixel, jedes Zittern der ruhenden Hand verwarf
+ * die Abfrage, und es stand dauerhaft „…" da (gemeldet 2026-12-10).
  */
-export function useWorldIrAt(times: SatTimes | undefined, pointer: { lat: number; lon: number; tol?: number } | null): WorldIrReadout | null {
-  const timesKey = times ? Object.values(times).join('|') : null
-  const [res, setRes] = useState<{ lat: number; lon: number; timesKey: string; r: WorldIrReadout } | null>(null)
-  const queried = useRef<{ lat: number; lon: number; timesKey: string } | null>(null)
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const timesRef = useRef(times)
-  useEffect(() => {
-    timesRef.current = times
-  }, [times])
-  const lat = pointer?.lat
-  const lon = pointer?.lon
-  const tol = pointer?.tol ?? 0.05
-  useEffect(() => {
-    if (lat == null || lon == null || !timesKey) return
-    const q = queried.current
-    // dieselbe Stelle: die laufende bzw. fertige Abfrage gilt weiter
-    if (q && q.timesKey === timesKey && geoDistDeg(q, { lat, lon }) <= tol) return
-    const next = { lat, lon, timesKey }
-    queried.current = next
-    clearTimeout(timer.current)
-    timer.current = setTimeout(() => {
-      const t = timesRef.current
-      if (!t) return
-      worldIrReadout(t, next.lat, next.lon)
-        .then((r) => setRes({ ...next, r }))
-        .catch(() => setRes({ ...next, r: { kind: 'nodata' } }))
-    }, 120)
-  }, [lat, lon, tol, timesKey])
-  useEffect(() => () => clearTimeout(timer.current), [])
-  if (!res || lat == null || lon == null || res.timesKey !== timesKey) return null
-  return geoDistDeg(res, { lat, lon }) <= 2 * tol ? res.r : null
+export function useWorldIrAt(times: SatTimes | undefined, pointer: { lat: number; lon: number } | null): WorldIrReadout | null {
+  const [, setTick] = useState(0)
+  const bump = useCallback(() => setTick((t) => t + 1), [])
+  if (!pointer || !times) return null
+  return worldIrValue(times, pointer.lat, pointer.lon, bump) ?? cachedIrValue(times, pointer.lat, pointer.lon) ?? null
 }

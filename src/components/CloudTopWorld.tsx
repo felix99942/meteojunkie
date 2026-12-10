@@ -11,7 +11,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { EMPTY_FC, loadBasemap, MODEL_MAP_STYLE, OVERLAY_INSERT_BEFORE } from '../render/basemap'
 import { GEO_SATS, IR_COLORMAP_URL, SAT_MAX_ZOOM } from '../config/aviationSatellite'
 import { avsatTemplate, registerAvsatProtocol, setSatTimes } from '../render/aviationSatTiles'
-import { onGlobe, pointerTolerance, useSatTimes, useWorldIrAt, type MapPointer } from '../api/worldSatellite'
+import { onGlobe, useSatTimes, useWorldIrAt, type MapPointer } from '../api/worldSatellite'
 import { CloudTopTip } from './CloudTopTip'
 import { loadGibsColormap } from '../api/gibsReadout'
 import type { ColorStop } from '../config/gibsReadout'
@@ -80,7 +80,7 @@ export function CloudTopWorld({ select }: { select: ReactNode }) {
     map.on('mousemove', (e) =>
       setPointer(
         onGlobe(map, e)
-          ? { lat: e.lngLat.lat, lon: e.lngLat.wrap().lng, x: e.point.x, y: e.point.y, tol: pointerTolerance(map, e) }
+          ? { lat: e.lngLat.lat, lon: e.lngLat.wrap().lng, x: e.point.x, y: e.point.y }
           : null,
       ),
     )
