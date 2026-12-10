@@ -24,7 +24,9 @@ import {
   makePreset,
   PANEL_PRESET_KEY,
   PANEL_REGIONS,
+  parsePresetFile,
   parsePresets,
+  presetFileText,
   upsertPreset,
   coarsestTimes,
   releaseCoupling,
@@ -41,6 +43,7 @@ import {
 import { runLabel, validLabel } from '../config/globeFormat'
 import { TimeSlider } from './TimeSlider'
 import { globalKeyAllowed } from '../lib/globalKeys'
+import { downloadText } from '../lib/download'
 
 type MetaState = { meta: GlobeMeta } | { error: string }
 
@@ -140,6 +143,30 @@ export function GlobeMultiPanel({
     if (!activePreset || !window.confirm(`Preset „${activePreset}" löschen?`)) return
     storePresets(presets.filter((p) => p.name !== activePreset))
     setActivePreset('')
+  }
+  // Export/Import als JSON-Datei (2026-12-10, auf Wunsch): die Presets liegen nur im Browser —
+  // so lassen sie sich sichern und auf einen anderen Rechner bringen
+  const importRef = useRef<HTMLInputElement | null>(null)
+  const exportPresets = () => {
+    if (!presets.length) return
+    const day = new Date().toISOString().slice(0, 10)
+    downloadText(`modellkarten-presets-${day}.json`, presetFileText(presets))
+  }
+  const importPresets = async (file: File) => {
+    const list = parsePresetFile(
+      await file.text(),
+      PANEL_MODELS.map((m) => m.id),
+      GLOBE_VARIABLES.map((v) => v.id),
+    )
+    if (!list) {
+      window.alert('Import fehlgeschlagen: die Datei enthält keine Modellkarten-Presets.')
+      return
+    }
+    const clash = list.filter((p) => presets.some((q) => q.name === p.name)).map((p) => `„${p.name}"`)
+    const ask =
+      `${list.length} Preset(s) importieren?` + (clash.length ? `\n\nGleichnamige werden überschrieben: ${clash.join(', ')}` : '')
+    if (!window.confirm(ask)) return
+    storePresets(list.reduce(upsertPreset, presets))
   }
 
   const visible = useMemo(
@@ -494,6 +521,28 @@ export function GlobeMultiPanel({
               Löschen
             </button>
           )}
+          <button
+            type="button"
+            onClick={exportPresets}
+            disabled={!presets.length}
+            title="Alle Presets als JSON-Datei herunterladen — zum Sichern oder für einen anderen Rechner"
+          >
+            Export
+          </button>
+          <button type="button" onClick={() => importRef.current?.click()} title="Presets aus einer exportierten JSON-Datei übernehmen">
+            Import
+          </button>
+          <input
+            ref={importRef}
+            type="file"
+            accept="application/json,.json"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0]
+              e.target.value = ''
+              if (f) void importPresets(f)
+            }}
+          />
         </span>
         <label className="radar-opt" title="Zahlen im Farbfeld: beim Niederschlag die örtlichen Höchstwerte (mm), sonst die Werte in gleichmäßigem Raster">
           <input type="checkbox" checked={numbersOn} onChange={(e) => setNumbersOn(e.target.checked)} /> Zahlen

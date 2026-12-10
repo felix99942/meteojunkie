@@ -33,6 +33,7 @@ import {
   type PanelLayout,
   type PanelMode,
 } from './workbench'
+import { downloadText } from '../lib/download'
 
 export const PRESET_SCHEMA_VERSION = 1
 const STORAGE_KEY = 'meteo-workbench:presets' // eigener Prefix, getrennt vom IDB-Cache
@@ -504,15 +505,7 @@ export const usePresets = create<PresetStore>((set) => ({
 
 // --- Export als Datei -------------------------------------------------------
 
-function download(filename: string, text: string): void {
-  const blob = new Blob([text], { type: 'application/json' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  a.click()
-  URL.revokeObjectURL(url)
-}
+const download = downloadText
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9äöüß]+/gi, '-').replace(/^-|-$/g, '')
 

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  parsePresetFile,
+  presetFileText,
   coarsestTimes,
   defaultPanels,
   defaultSetup,
@@ -184,5 +186,40 @@ describe('Presets', () => {
     const a = makePreset('A', 4, 'europe', null, defaultPanels())
     const b = { ...a, region: 'austria' as const }
     expect(upsertPreset([a], b)).toEqual([b])
+  })
+})
+
+describe('Preset-Datei (Export/Import)', () => {
+  const models = ['ecmwf-ifs', 'icon-d2']
+  const vars = ['t2m', 'msl']
+  const preset = {
+    name: 'Föhn',
+    count: 4 as const,
+    region: 'europe' as const,
+    coupling: null,
+    panels: [{ model: 'icon-d2' as const, varId: 't2m' as const, sync: true }],
+  }
+
+  it('Export und Import ergeben dieselben Presets', () => {
+    const list = parsePresets(JSON.stringify([preset]), models, vars)
+    expect(parsePresetFile(presetFileText(list), models, vars)).toEqual(list)
+  })
+
+  it('nimmt auch eine bloße Liste und ein einzelnes Preset', () => {
+    expect(parsePresetFile(JSON.stringify([preset]), models, vars)?.[0].name).toBe('Föhn')
+    expect(parsePresetFile(JSON.stringify(preset), models, vars)?.[0].name).toBe('Föhn')
+  })
+
+  it('lehnt Fremdes ab statt still leer zu laden', () => {
+    expect(parsePresetFile('kein json', models, vars)).toBeNull()
+    expect(parsePresetFile(JSON.stringify({ kind: 'etwas-anderes', presets: [preset] }), models, vars)).toBeNull()
+    expect(parsePresetFile(JSON.stringify({ schemaVersion: 1, presets: [] }), models, vars)).toBeNull()
+  })
+
+  it('ein unbekanntes Modell fällt auf die Vorgabe statt den Import zu verwerfen', () => {
+    const odd = { ...preset, panels: [{ model: 'gibt-es-nicht', varId: 'msl', sync: true }] }
+    const r = parsePresetFile(JSON.stringify([odd]), models, vars)
+    expect(r?.[0].panels[0].varId).toBe('msl')
+    expect(r?.[0].panels[0].model).toBe(defaultPanels()[0].model)
   })
 })

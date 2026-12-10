@@ -406,6 +406,16 @@
   Er gilt auch für Panels, die erst durch den Wechsel auf 6 entstehen, und
   bis die Region von Hand gewechselt wird; ältere Presets ohne Ausschnitt
   fahren die Region an.
+  **Export/Import als JSON-Datei** (seit 2026-12-10, auf Wunsch; Knöpfe
+  „Export"/„Import" neben „Speichern"): Export lädt ALLE Presets als
+  `modellkarten-presets-<Datum>.json` herunter (`presetFileText`, mit Kennung
+  `kind: meteojunkie-modellkarten-presets` und `version`), Import nimmt diese
+  Datei, eine bloße Liste oder ein einzelnes Preset (`parsePresetFile`, Tests)
+  und prüft wie beim Lesen aus dem Speicher — unbekannte Modelle/Größen fallen
+  auf die Vorgabe statt den Import zu verwerfen. Eine fremde Datei wird
+  abgelehnt statt still leer geladen; gleichnamige Presets werden nach
+  Rückfrage (mit Namensliste) überschrieben. Zweck: die Presets liegen nur im
+  Browser — so lassen sie sich sichern und auf andere Rechner bringen.
   **Der LAUF steht in JEDEM Panel fest links oben** (`.gmp-run`, seit
   2026-11-05, auf Wunsch: „Lauf heute 18 UTC · +6 h"): nebeneinander zeigen
   die Panels verschieden alte Läufe, im Tooltip des Modells sah man das nicht.

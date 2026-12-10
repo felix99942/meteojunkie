@@ -302,6 +302,38 @@ export function parsePresets(raw: string | null, models: readonly string[], vars
   return out
 }
 
+/** Kennung der Exportdatei — damit eine falsche Datei erkannt wird, statt still leer zu laden. */
+export const PRESET_FILE_KIND = 'meteojunkie-modellkarten-presets'
+
+/** Exportdatei (JSON): alle Presets mit Kennung und Version. */
+export function presetFileText(list: MapPanelPreset[]): string {
+  return JSON.stringify({ kind: PRESET_FILE_KIND, version: 1, presets: list }, null, 2)
+}
+
+/**
+ * Importdatei lesen: die Exportdatei, eine bloße Liste oder ein einzelnes Preset. Geprüft
+ * wie gespeicherte Presets (`parsePresets`): unbekannte Modelle/Größen fallen auf die
+ * Vorgabe. null = keine Preset-Datei (kein JSON, fremde Kennung, nichts Brauchbares).
+ */
+export function parsePresetFile(text: string, models: readonly string[], vars: readonly string[]): MapPanelPreset[] | null {
+  let data: unknown
+  try {
+    data = JSON.parse(text)
+  } catch {
+    return null
+  }
+  let list: unknown
+  if (Array.isArray(data)) list = data
+  else if (data && typeof data === 'object') {
+    const o = data as { kind?: unknown; presets?: unknown; name?: unknown }
+    if (o.kind !== undefined && o.kind !== PRESET_FILE_KIND) return null
+    list = Array.isArray(o.presets) ? o.presets : typeof o.name === 'string' ? [o] : null
+  }
+  if (!Array.isArray(list)) return null
+  const out = parsePresets(JSON.stringify(list), models, vars)
+  return out.length ? out : null
+}
+
 /** Speichern: gleicher Name überschreibt, alphabetisch sortiert. */
 export function upsertPreset(list: MapPanelPreset[], preset: MapPanelPreset): MapPanelPreset[] {
   return [...list.filter((p) => p.name !== preset.name), preset].sort((a, b) => a.name.localeCompare(b.name, 'de'))
