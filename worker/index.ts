@@ -25,6 +25,7 @@ import { updateRadar } from './radar'
 import { updateRadar3d } from './radar3d'
 import { mirrorSatellite } from './satellite'
 import { satelliteTile } from './satTiles'
+import { withSecurityHeaders } from './securityHeaders'
 import { updateTawes } from './tawes'
 import type { R2BucketLike } from './r2'
 
@@ -71,68 +72,74 @@ function cacheControl(key: string): string {
 // Nutzung weit im Freikontingent bleibt.
 declare const caches: { default: Cache }
 
-export default {
-  async fetch(req: Request, env: Env, ctx: Ctx): Promise<Response> {
-    // Vor jedem Cache-Zugriff: sonst käme eine gespeicherte Datei ohne Anmeldung heraus
-    const denied = await authGate(req, env)
-    if (denied) return denied
-    const url = new URL(req.url)
-    const key = decodeURIComponent(url.pathname.slice(1))
-    // Flugwetter-Unterseite (vorerst ohne Eintrag in der Navigation, nur über den
-    // Link): dieselbe App, sie liest den Bereich aus dem Pfad (state/appView.ts)
-    if (url.pathname === '/flugwetter' || url.pathname === '/flugwetter/') {
-      return env.ASSETS.fetch(new Request(url.origin + '/', { headers: req.headers }))
-    }
-    // METAR/TAF/SIGMET vom AWC, das selbst kein CORS sendet (worker/aviation.ts)
-    if (key.startsWith(AVWX_PREFIX)) return aviationProxy(req, caches.default, (p) => ctx.waitUntil(p))
-    if (key.startsWith('sat-tiles/') && req.method === 'GET') {
-      // Detailkacheln: aus R2 oder einmal von EUMETView (worker/satTiles.ts)
-      const cacheKey = new Request(url.origin + url.pathname)
-      const cached = await caches.default.match(cacheKey)
-      if (cached) return cached
-      const res = await satelliteTile(key, env.DATA, (p) => ctx.waitUntil(p))
-      if (res.ok) ctx.waitUntil(caches.default.put(cacheKey, res.clone()))
-      return res
-    }
-    if (!DATA_PREFIXES.some((p) => key.startsWith(p))) return env.ASSETS.fetch(req)
-    if (req.method !== 'GET' && req.method !== 'HEAD') {
-      return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET, HEAD' } })
-    }
-    // Nur der Pfad zählt — Abfrageparameter würden sonst den Cache zerteilen
+async function handle(req: Request, env: Env, ctx: Ctx): Promise<Response> {
+  // Vor jedem Cache-Zugriff: sonst käme eine gespeicherte Datei ohne Anmeldung heraus
+  const denied = await authGate(req, env)
+  if (denied) return denied
+  const url = new URL(req.url)
+  const key = decodeURIComponent(url.pathname.slice(1))
+  // Flugwetter-Unterseite (vorerst ohne Eintrag in der Navigation, nur über den
+  // Link): dieselbe App, sie liest den Bereich aus dem Pfad (state/appView.ts)
+  if (url.pathname === '/flugwetter' || url.pathname === '/flugwetter/') {
+    return env.ASSETS.fetch(new Request(url.origin + '/', { headers: req.headers }))
+  }
+  // METAR/TAF/SIGMET vom AWC, das selbst kein CORS sendet (worker/aviation.ts)
+  if (key.startsWith(AVWX_PREFIX)) return aviationProxy(req, caches.default, (p) => ctx.waitUntil(p))
+  if (key.startsWith('sat-tiles/') && req.method === 'GET') {
+    // Detailkacheln: aus R2 oder einmal von EUMETView (worker/satTiles.ts)
     const cacheKey = new Request(url.origin + url.pathname)
-    const conditional = req.headers.has('if-none-match') || req.headers.has('if-modified-since')
-    if (!conditional) {
-      const hit = await caches.default.match(cacheKey)
-      if (hit) return req.method === 'HEAD' ? new Response(null, hit) : hit
-    }
-
-    const obj = await env.DATA.get(key, { onlyIf: req.headers })
-    if (!obj) {
-      if (!key.startsWith('topo/')) return new Response('Not Found', { status: 404 })
-      // Im Relief-Spiegel fehlt das Meer absichtlich, und das bleibt so: ungecacht
-      // kostete jede Meereskachel jedes Mal einen R2-Abruf
-      const missing = new Response('Not Found', { status: 404, headers: { 'cache-control': TOPO_MISSING_CACHE } })
-      ctx.waitUntil(caches.default.put(cacheKey, missing.clone()))
-      return missing
-    }
-    const headers = new Headers()
-    obj.writeHttpMetadata(headers)
-    // rclone setzt den Typ aus der Endung; fehlt er doch, liefe die Datei als
-    // application/octet-stream, und MapLibre/fetch().json() kämen ins Stolpern
-    if (!headers.has('content-type')) {
-      const ext = key.slice(key.lastIndexOf('.') + 1)
-      const type = { webp: 'image/webp', json: 'application/json', png: 'image/png' }[ext]
-      if (type) headers.set('content-type', type)
-    }
-    headers.set('etag', obj.httpEtag)
-    headers.set('cache-control', cacheControl(key))
-    // Vorbedingung erfüllt (If-None-Match passt) → R2 liefert das Objekt ohne Body
-    if (!('body' in obj)) return new Response(null, { status: 304, headers })
-
-    if (req.method === 'HEAD') return new Response(null, { headers })
-    const res = new Response(obj.body, { headers })
-    ctx.waitUntil(caches.default.put(cacheKey, res.clone()))
+    const cached = await caches.default.match(cacheKey)
+    if (cached) return cached
+    const res = await satelliteTile(key, env.DATA, (p) => ctx.waitUntil(p))
+    if (res.ok) ctx.waitUntil(caches.default.put(cacheKey, res.clone()))
     return res
+  }
+  if (!DATA_PREFIXES.some((p) => key.startsWith(p))) return env.ASSETS.fetch(req)
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET, HEAD' } })
+  }
+  // Nur der Pfad zählt — Abfrageparameter würden sonst den Cache zerteilen
+  const cacheKey = new Request(url.origin + url.pathname)
+  const conditional = req.headers.has('if-none-match') || req.headers.has('if-modified-since')
+  if (!conditional) {
+    const hit = await caches.default.match(cacheKey)
+    if (hit) return req.method === 'HEAD' ? new Response(null, hit) : hit
+  }
+
+  const obj = await env.DATA.get(key, { onlyIf: req.headers })
+  if (!obj) {
+    if (!key.startsWith('topo/')) return new Response('Not Found', { status: 404 })
+    // Im Relief-Spiegel fehlt das Meer absichtlich, und das bleibt so: ungecacht
+    // kostete jede Meereskachel jedes Mal einen R2-Abruf
+    const missing = new Response('Not Found', { status: 404, headers: { 'cache-control': TOPO_MISSING_CACHE } })
+    ctx.waitUntil(caches.default.put(cacheKey, missing.clone()))
+    return missing
+  }
+  const headers = new Headers()
+  obj.writeHttpMetadata(headers)
+  // rclone setzt den Typ aus der Endung; fehlt er doch, liefe die Datei als
+  // application/octet-stream, und MapLibre/fetch().json() kämen ins Stolpern
+  if (!headers.has('content-type')) {
+    const ext = key.slice(key.lastIndexOf('.') + 1)
+    const type = { webp: 'image/webp', json: 'application/json', png: 'image/png' }[ext]
+    if (type) headers.set('content-type', type)
+  }
+  headers.set('etag', obj.httpEtag)
+  headers.set('cache-control', cacheControl(key))
+  // Vorbedingung erfüllt (If-None-Match passt) → R2 liefert das Objekt ohne Body
+  if (!('body' in obj)) return new Response(null, { status: 304, headers })
+
+  if (req.method === 'HEAD') return new Response(null, { headers })
+  const res = new Response(obj.body, { headers })
+  ctx.waitUntil(caches.default.put(cacheKey, res.clone()))
+  return res
+}
+
+export default {
+  // Jede Antwort bekommt die Sicherheitsheader (worker/securityHeaders.ts) — auch
+  // Login-Seite, 401 und Fehler, deshalb hier außen und nicht je Zweig
+  async fetch(req: Request, env: Env, ctx: Ctx): Promise<Response> {
+    return withSecurityHeaders(await handle(req, env, ctx))
   },
 
   // Cron (wrangler.jsonc, alle 5 Minuten): Radar und MTG-Blitze jedes Mal, der Satellit

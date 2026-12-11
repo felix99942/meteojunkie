@@ -117,3 +117,17 @@
   GitHub Actions und die GPU laden direkt nach R2, der Cron läuft im Worker; beides geht
   nicht über den Login. **Kein Besucherzähler mehr**, GoatCounter ist seit demselben Tag
   raus (auf Wunsch).
+
+## Sicherheitsheader (2026-12-11, nach Sicherheitsdurchsicht)
+
+Jede Antwort des Workers bekommt HSTS (1 Jahr, bewusst ohne
+`includeSubDomains`/`preload` — Mail läuft über einen anderen Anbieter),
+`nosniff`, Einbettungsverbot (`X-Frame-Options: DENY` +
+`frame-ancestors 'none'`), `Referrer-Policy: strict-origin-when-cross-origin`
+und eine Permissions-Policy ohne Kamera/Mikrofon/Ortung/Zahlung
+(`worker/securityHeaders.ts`, Tests daneben). Außen um den ganzen Handler,
+damit auch Login-Seite, 401 und Fehler sie tragen. Eine volle CSP fehlt
+absichtlich: zu viele fremde Datenquellen, erst mit Report-Only anlegen.
+Offen aus derselben Durchsicht: Rate-Limit für `/__login` als
+Cloudflare-Regel im Dashboard (der Worker bremst nur 500 ms je Fehlversuch,
+parallel unbegrenzt).
