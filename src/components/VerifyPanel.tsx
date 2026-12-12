@@ -78,7 +78,9 @@ const VerifyInfo = lazy(() => import('./VerifyInfo'))
  * Voreingestellte Modelle: je ein Vertreter der interessanten Klassen, dazu
  * „Best Match" — Open-Meteos eigene Mischung ist der natürliche Bezug, gegen
  * den sich die Einzelmodelle behaupten müssen. (Am Testpunkt lag sie NICHT
- * vorn: über 20 Tage 1,33 K gegen 1,16 K von GFS.)
+ * vorn: über 20 Tage 1,33 K gegen 1,16 K von GFS.) Die beiden eigenen
+ * 1-km-Modelle C-LAEF und Varda sind ebenfalls vorausgewählt — sie gibt es
+ * nur hier, und ihr Vergleich gegen die Globalmodelle ist der Kern.
  */
 const DEFAULT_MODELS = [
   'best_match',
@@ -86,6 +88,8 @@ const DEFAULT_MODELS = [
   'icon_eu',
   'gfs_seamless',
   'icon_d2',
+  'arome-at',
+  'varda',
 ]
 /** Voreingestellte Station: lange Reihe, zentral, jedem ein Begriff. */
 const DEFAULT_STATION = 105 // Wien Hohe Warte
