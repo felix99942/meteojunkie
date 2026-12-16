@@ -29,6 +29,7 @@
   den Modellkarten geliehen, damit gleiche Werte gleich aussehen. Klick auf eine Station: alle aktuellen Werte als Tabelle
   (`LawisStationCard`). Fällt eine Quelle aus, hält der Worker ihre Stationen aus dem letzten
   Stand (bis 3 h); antwortet keine, bleibt die Datei unberührt.
-  **LIZENZ OFFEN** (Stand 2026-12-16): außer Tirol (CC BY 4.0) für lawinen.at und Kärnten keine
-  Angabe gefunden — weder auf den Portalen noch auf data.gv.at. Die Quellenzeile nennt alle
+  **LIZENZ** (Stand 2026-12-16): Tirol CC BY 4.0 (data.gv.at), Salzburg CC BY 4.0 LAUT AUSKUNFT an
+  den Betreiber der Seite (kein Katalogeintrag gefunden). Für Steiermark, NÖ, OÖ, Vorarlberg und
+  Kärnten keine Angabe gefunden — weder auf den Portalen noch auf data.gv.at. Die Quellenzeile nennt alle
   Betreiber; vor einer Ausweitung (ÖBB, Bayern, Südtirol, Slowenien, SLF) klären.

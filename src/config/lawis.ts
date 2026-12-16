@@ -97,7 +97,15 @@ export const LAWIS_SOURCES: LawisSource[] = [
     home: 'https://www.data.gv.at/katalog/dataset/wetterstationsdaten-tirol',
     license: { name: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/deed.de' },
   },
-  { id: 'sbg', label: 'LWD Salzburg', url: 'https://lawinen.at/smet/sbg/stations_sbg.geojson', units: 'si', home: 'https://lawinen.at' },
+  {
+    id: 'sbg',
+    label: 'LWD Salzburg',
+    url: 'https://lawinen.at/smet/sbg/stations_sbg.geojson',
+    units: 'si',
+    home: 'https://lawinen.at',
+    // laut Auskunft (2026-12-16) CC BY 4.0 — ein Katalogeintrag dazu ist auf data.gv.at nicht zu finden
+    license: { name: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/deed.de' },
+  },
   { id: 'stm', label: 'LWD Steiermark', url: 'https://lawinen.at/smet/stm/stations_stm.geojson', units: 'si', home: 'https://lawinen.at' },
   { id: 'ktn', label: 'LWD Kärnten', url: 'https://smet.hydrographie.info/stations_ktn_destiny.geojson', units: 'si', home: 'https://lawinenwarndienst.ktn.gv.at' },
   { id: 'noe', label: 'LWD Niederösterreich', url: 'https://lawinen.at/smet/noe/stations_noe.geojson', units: 'si', home: 'https://lawinen.at' },
