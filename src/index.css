@@ -7782,6 +7782,30 @@ button:focus-visible {
     width: auto;
     max-height: calc(100% - 12px);
   }
+  /* Quellenzeilen eingeklappt: eine Zeile je Quelle, Tipp klappt auf (lib/attributionFold.ts) */
+  .attribution:not(.is-open) {
+    display: block;
+    position: relative;
+    max-width: 100%;
+    padding-right: 16px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    cursor: pointer;
+  }
+  .attribution:not(.is-open)::after {
+    content: '▾';
+    position: absolute;
+    right: 2px;
+    top: 0;
+  }
+  /* die letzte Zeile endet vor dem „Impressum" unten rechts */
+  .attribution:not(.is-open):last-child {
+    padding-right: 88px;
+  }
+  .attribution:not(.is-open):last-child::after {
+    right: 74px;
+  }
   /* Satellit: Erklärtexte nur auf Tipp — sie deckten fast das ganze Bild ab */
   .satellite-legend:not(.is-notes-open) .satellite-note {
     display: none;

@@ -271,3 +271,8 @@ Satelliten groß, Radar-Legende hoch.
   470 px hoch und frei. θe-Spalte am Handy zu Beginn aus (ein Viertel der Breite), Kennzahlen
   aufgeklappt über die volle Breite mit deckendem Hintergrund. Die Preset-Leiste ist am Handy
   in allen Panel-Bereichen aus.
+- **Quellenzeilen am Handy eingeklappt** (auf Wunsch, `lib/attributionFold.ts` + Handy-CSS):
+  je Quelle EINE Zeile mit ▾, ein Tipp klappt alle Zeilen des Blocks auf. Bewusst nicht ganz
+  hinter „Datenquellen" versteckt: Namensnennung ist Lizenzbedingung (CC BY 4.0, GeoNutzV), der
+  Anbieter steht so immer sichtbar da. Ein Listener am Dokument für alle Bereiche, gemeinsam
+  ist nur die Klasse `.attribution`.
