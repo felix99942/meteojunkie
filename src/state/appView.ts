@@ -48,6 +48,12 @@ export type AppView =
    */
   | 'tawes'
   /**
+   * LAWIS (seit 2026-12-16, auf Wunsch eigener Bereich — der Name des eingestellten
+   * Lawinen-Informationssystems, „auch wenn es nicht mehr so heißt"): die automatischen
+   * Stationen der Lawinenwarndienste, aktueller Stand (`config/lawis.ts`, `LawisPanel`).
+   */
+  | 'lawis'
+  /**
    * Verifikation: was wurde vorhergesagt, was ist eingetroffen. Eigener
    * Bereich, weil er als einziger BEIDE Welten der Seite zusammenbringt —
    * Open-Meteo-Modellläufe und gemessene GeoSphere-Stationswerte — und weil er

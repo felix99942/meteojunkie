@@ -27,6 +27,7 @@ import { mirrorSatellite } from './satellite'
 import { satelliteTile } from './satTiles'
 import { withSecurityHeaders } from './securityHeaders'
 import { updateTawes } from './tawes'
+import { updateAvalancheStations } from './avalanche'
 import type { R2BucketLike } from './r2'
 
 interface Env extends AuthEnv, EumetsatCreds, DispatchEnv {
@@ -156,11 +157,14 @@ export default {
       // Wetternews (GDACS + Nachrichten-Feeds, worker/news.ts) im selben 10-Minuten-Takt,
       // nebenher: sie wartet vor allem auf GDACS (bis zu einer Minute), rechnet kaum
       const news = updateNews(env.DATA).catch((err) => `Wetternews: Fehler ${err}`)
+      // Lawinenstationen (worker/avalanche.ts) ebenfalls nebenher: sechs kleine Listen
+      const lawis = updateAvalancheStations(env.DATA).catch((err) => `Lawinenstationen: Fehler ${err}`)
       const res = await env.ASSETS.fetch(new Request('https://assets.local/at/stations.json'))
       const { stations } = (await res.json()) as { stations: { id: number; has10min?: boolean }[] }
       const ids = stations.filter((s) => s.has10min).map((s) => s.id)
       console.log(await updateTawes(env.DATA, ids).catch((err) => `TAWES: Fehler ${err}`))
       console.log(await news)
+      console.log(await lawis)
       // Einmal je Stunde (der erste TAWES-Lauf der Stunde, :07): Punktwerte der
       // eigenen Modelle ins Verifikationsarchiv (worker/verifyArchive.ts)
       if (new Date(event.scheduledTime).getUTCMinutes() < 10)

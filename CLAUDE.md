@@ -24,6 +24,7 @@ einen anderen Abschnitt verweist, kann er in einer anderen Datei stehen.
 |---|---|
 | [`docs/klima-oesterreich.md`](docs/klima-oesterreich.md) | **Österreich-Klimakarte** — Klimakarte AT, Klimaarchiv-Fragebox, Rekorde, HISTALP, Jetzt-Werte, CARTO-Untergrund |
 | [`docs/tawes.md`](docs/tawes.md) | **TAWES** — Messnetz AT im 10-Minuten-Takt |
+| [`docs/lawis.md`](docs/lawis.md) | **LAWIS** — Lawinenstationen der Warndienste AT, aktueller Stand, Lizenzlage |
 | [`docs/klima-deutschland.md`](docs/klima-deutschland.md) | **Klimamonitor Deutschland** — DWD-Klimadaten, Rekorde, Gebietsmittel |
 | [`docs/mos.md`](docs/mos.md) | **MOS-Vorhersage** — DWD MOSMIX, DACH-Stationen |
 | [`docs/ensemble.md`](docs/ensemble.md) | **Ensemble** — Plume, Quantil-Säulen, Wahrscheinlichkeitsleiste |

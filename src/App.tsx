@@ -6,6 +6,7 @@ import { TimeScrubber } from './components/TimeScrubber'
 import { AppNav, LegalCorner } from './components/AppNav'
 import { AtSection } from './components/AtSection'
 import { TawesPanel } from './components/TawesPanel'
+import { LawisPanel } from './components/LawisPanel'
 import { ClassicMeteogram } from './components/ClassicMeteogram'
 import { AirQualityPanel } from './components/AirQualityPanel'
 import { VerifyPanel } from './components/VerifyPanel'
@@ -99,6 +100,10 @@ export default function App() {
       ) : view === 'tawes' ? (
         <div className="atsection">
           <TawesPanel />
+        </div>
+      ) : view === 'lawis' ? (
+        <div className="atsection">
+          <LawisPanel />
         </div>
       ) : (
         <AtSection mode="klima" />

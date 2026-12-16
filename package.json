@@ -20,6 +20,7 @@
     "ingest:mos:stations": "node scripts/mos-ingest-stations.mjs",
     "ingest:mos:forecast": "node scripts/mos-ingest-forecast.mjs",
     "ingest:tawes": "npx vite-node scripts/tawes-local.ts",
+    "ingest:lawis": "npx vite-node scripts/lawis-local.ts",
     "ingest:flashes": "npx vite-node scripts/flashes-local.ts",
     "ingest:opera": "npx vite-node scripts/opera-local.ts",
     "ingest:verify-archive": "npx vite-node scripts/verify-archive-local.ts",

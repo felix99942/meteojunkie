@@ -169,7 +169,7 @@ const SUN_1H: ColorScale = { kind: 'stepped', belowMin: 'clamp', stops: [0, 5, 1
 const SUN_24H: ColorScale = { kind: 'stepped', belowMin: 'clamp', stops: [0, 1, 2, 4, 6, 8, 10, 12].map((value, i) => ({ value, color: YELLOW[i] })) }
 
 /** Schneehöhe (cm), wie in der Klimakarte; aper bleibt durchsichtig */
-const SNOW_DEPTH: ColorScale = {
+export const SNOW_DEPTH: ColorScale = {
   kind: 'stepped',
   stops: [
     { value: 1, color: '#3a2f7d' },

@@ -37,3 +37,4 @@
   Nicht übernommen: `zeitx` (Uhrzeit der Spitzenböe, als Karte ohne Aussage). Taupunkt und
   gefühlte Temperatur werden aus `tl`/`rf`/`ff` gerechnet. Klick auf eine Station: alle Größen
   der Station über 72 h als Diagrammstapel, Termin der Karte als Linie.
+- Die Lawinenstationen der Warndienste haben einen EIGENEN Bereich: `docs/lawis.md`.

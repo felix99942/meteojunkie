@@ -95,6 +95,13 @@ export const NAV_TABS: NavTab[] = [
     blurb: 'Alle Messgrößen der österreichischen Wetterstationen alle 10 Minuten — Temperatur, Wind, Druck, Niederschlag bis 48 h, Boden.',
   },
   {
+    id: 'lawis',
+    label: 'LAWIS',
+    title: 'Lawinenstationen Österreich: Schneehöhe, Neuschnee, Schneeoberfläche, Wind und Temperatur der Warndienst-Stationen im Gebirge, aktueller Stand',
+    group: 'imagery',
+    blurb: 'Die automatischen Stationen der Lawinenwarndienste — dort, wo der Schnee liegt.',
+  },
+  {
     id: 'radar',
     label: 'Radar',
     title: 'Niederschlagsradar im 5-Minuten-Takt: DWD-Komposit (Deutschland, Schweiz, Westösterreich) und europäisches OPERA-Komposit (ganz Österreich)',

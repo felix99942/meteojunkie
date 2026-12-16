@@ -19,6 +19,8 @@ const PATHS: Partial<Record<AppView, string[]>> = {
   mos: ['M12 21s-6-6-6-10a6 6 0 1 1 12 0c0 4-6 10-6 10z', 'M12 8.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5'],
   // TAWES: Thermometer
   tawes: ['M10 14V5a2 2 0 1 1 4 0v9', 'M12 13a4 4 0 1 0 0 8a4 4 0 1 0 0-8', 'M16 7h3', 'M16 10h2'],
+  // LAWIS: Berg mit Schneekappe und Pegel
+  lawis: ['M2 20l7-12 4 6 3-4 6 10z', 'M7 11.4l2-3.4 2.3 3.4-1.3-.4-1 .9-1-.9z', 'M19 4v6', 'M18 6h2', 'M18 8h2'],
   // Radar: Kreise mit Strahl
   radar: ['M12 3a9 9 0 1 0 9 9', 'M12 7a5 5 0 1 0 5 5', 'M12 12l7-7', 'M12 11a1 1 0 1 0 0 2a1 1 0 1 0 0-2'],
   // Satellit: Körper mit zwei Solarflügeln
