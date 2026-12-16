@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { MODEL_MAP_STYLE, buildGraticuleBox, EMPTY_FC, loadBasemap, OVERLAY_INSERT_BEFORE } from '../render/basemap'
+import { MODEL_MAP_STYLE, buildGraticuleBox, EMPTY_FC, LIGHT_BASE_VARS, loadBasemap, OVERLAY_INSERT_BEFORE, setBaseTone } from '../render/basemap'
 import { CLOUD_LAYER_ALPHA, CLOUD_LAYER_RAMPS, CLOUD_OCTA_ALPHA, globeTileUrl, GLOBE_TILE_SIZE } from '../render/globeTiles'
 import { globeBandUrl, registerGlobeProtocol } from '../render/globeProtocol'
 import { addWorldLabels } from '../render/worldLabels'
@@ -206,6 +206,12 @@ export function GlobeMapPanel(props: Props) {
     const map = mapRef.current
     if (map && ready) addTopoLayer(map, OVERLAY_INSERT_BEFORE)
   }, [ready])
+
+  // Heller Untergrund unter halbdurchsichtigen Feldern (Wolkenschichten)
+  useEffect(() => {
+    const map = mapRef.current
+    if (map && ready) setBaseTone(map, LIGHT_BASE_VARS.has(cfg.varId))
+  }, [ready, cfg.varId])
 
   // `setTiles` nie auf laufende Kacheln — sonst überschreibt eine alte die neue
   const tilesRef = useRef<TileQueue | null>(null)

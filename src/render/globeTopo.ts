@@ -171,8 +171,11 @@ export function addTopoLayer(map: maplibregl.Map, before: string): void {
       paint: {
         'hillshade-illumination-anchor': 'map',
         'hillshade-exaggeration': 0.6,
-        'hillshade-shadow-color': 'rgba(0, 0, 0, 0.7)',
-        'hillshade-highlight-color': 'rgba(255, 255, 255, 0.35)',
+        // Entschärft (2026-12-16, auf Wunsch): mit Licht 0,35 / Schatten 0,7 wurde die
+        // Feldfarbe im Gebirge pastellig bzw. oliv — „gedeckte Farben" kam daher, nicht
+        // von den Farbskalen (gemessen fast so gesättigt wie die Relative Topografie)
+        'hillshade-shadow-color': 'rgba(0, 0, 0, 0.45)',
+        'hillshade-highlight-color': 'rgba(255, 255, 255, 0.1)',
         'hillshade-accent-color': 'rgba(0, 0, 0, 0)',
       },
     },

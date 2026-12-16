@@ -12,6 +12,7 @@
 // Panel-Eigenschaft.
 
 import type { FeatureCollection } from 'geojson'
+import type maplibregl from 'maplibre-gl'
 import type { StyleSpecification } from 'maplibre-gl'
 import europeBasemapUrl from '../mapdata/europe.basemap.json?url'
 import austriaBasemapUrl from '../mapdata/austria.basemap.json?url'
@@ -221,4 +222,17 @@ export const MODEL_MAP_STYLE: StyleSpecification = {
   layers: BASE_STYLE.layers.map((l) =>
     THIN_PAINT[l.id] ? ({ ...l, paint: { ...(l as { paint?: object }).paint, ...THIN_PAINT[l.id] } } as typeof l) : l,
   ),
+}
+
+/**
+ * HELLER UNTERGRUND für halbdurchsichtige Felder (2026-12-16, auf Wunsch): die
+ * Wolkenschichten decken höchstens 80 %, auf dem fast schwarzen Grund wurden alle
+ * Farbtöne trüb. Deckende Felder brauchen das nicht — dort scheint der Grund nie
+ * durch. Land hell, Meer graublau, damit die Küsten lesbar bleiben.
+ */
+export const LIGHT_BASE_VARS: ReadonlySet<string> = new Set(['clouds'])
+export function setBaseTone(map: maplibregl.Map, light: boolean): void {
+  if (!map.getLayer('background') || !map.getLayer('land')) return
+  map.setPaintProperty('background', 'background-color', light ? '#aebac6' : '#131418')
+  map.setPaintProperty('land', 'fill-color', light ? '#e6e6e1' : '#22252b')
 }

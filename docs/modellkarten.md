@@ -1090,6 +1090,18 @@ auf die Identität. Nicht betroffen: die gemeinsamen Skalen in `colorscales.ts`
 für Punktkarten/Klima und die von Hand gesetzten Kategorien (Niederschlagsart,
 Signifikantes Wetter). Die Temperaturrampen tragen zusätzlich `TEMP_VIVID`.
 
+### Gedeckte Farben: Ursache war die Schummerung (2026-12-16, auf Wunsch)
+
+„Wirken immer noch sehr gedeckt" — gemessen sind die Skalen NICHT schuld: nach
+`displayScale` mittlere HSL-Sättigung Temperatur 0,84, Niederschlag 0,89, Wind
+0,88, Reltop 0,95. Gedämpft hat die Schummerung ÜBER der Fläche (Licht weiß 35 %
+→ pastellig, Schatten schwarz 70 % → oliv; in Österreich fast überall Gebirge)
+und das Abdunkeln jedes zweiten 1-K-Bands. Jetzt Licht 10 %, Schatten 45 %
+(`addTopoLayer`), `TEMP_SHADE` 0,1 → 0,05. **Heller Untergrund nur für die
+Wolkenschichten** (`LIGHT_BASE_VARS`/`setBaseTone` in `render/basemap.ts`, Globus
+und Panels): sie decken höchstens 80 % und wurden auf `#131418` trüb. Für deckende
+Felder ist der Hintergrund egal — „alles hell" wäre wirkungslos gewesen.
+
 ### Relative Topografie nach wetter3 (2026-12-08, auf Wunsch)
 
 `RELTOP` in `config/globe.ts` ist die Farbtabelle von wetter3.de, Farbe für

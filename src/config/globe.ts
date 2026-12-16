@@ -278,8 +278,8 @@ export interface GlobeVariable {
  * Gilt für T2m UND T850 — dieselbe Farbe heißt in beiden dieselbe
  * Temperatur.
  */
-/** Abdunkeln jedes zweiten 1-K-Bands (siehe `alternateShade`). */
-const TEMP_SHADE = 0.1
+/** Abdunkeln jedes zweiten 1-K-Bands (siehe `alternateShade`). 0,1 → 0,05 (2026-12-16): wirkte fleckig-dunkel. */
+const TEMP_SHADE = 0.05
 /** Sättigung der Temperaturrampe ×1,2 — „eine Spur knalliger" (auf Wunsch). */
 const TEMP_VIVID = 1.2
 const TEMP_FINE_ANCHORS = [

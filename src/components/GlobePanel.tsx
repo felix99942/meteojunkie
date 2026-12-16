@@ -17,7 +17,7 @@ import { ALPS_TOWNS } from '../config/alpsTowns'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { MODEL_MAP_STYLE, buildGraticuleBox, EMPTY_FC, loadBasemap, OVERLAY_INSERT_BEFORE } from '../render/basemap'
+import { MODEL_MAP_STYLE, buildGraticuleBox, EMPTY_FC, LIGHT_BASE_VARS, loadBasemap, OVERLAY_INSERT_BEFORE, setBaseTone } from '../render/basemap'
 import {
   addReliefTerrain,
   addTopoLayer,
@@ -749,6 +749,12 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
     addTopoLayer(map, OVERLAY_INSERT_BEFORE)
     applyTileSize(map)
   }, [mapReady, topo, relief, reliefTilesReady])
+
+  // Heller Untergrund unter halbdurchsichtigen Feldern (Wolkenschichten)
+  useEffect(() => {
+    const map = mapRef.current
+    if (map && mapReady) setBaseTone(map, LIGHT_BASE_VARS.has(varId))
+  }, [mapReady, varId])
 
   // Isolinien-Ebenen: je Linienart eine Quelle über allem (auch über den
   // Grenzen — die Linien sind der Inhalt, die Grenzen nur Orientierung).
