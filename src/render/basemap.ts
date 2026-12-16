@@ -210,8 +210,10 @@ const zoomWidth = (far: number, near: number) =>
 const THIN_PAINT: Record<string, Record<string, unknown>> = {
   'coast-casing': { 'line-width': zoomWidth(1.2, 2.2), 'line-opacity': 0.6 },
   coast: { 'line-width': zoomWidth(0.5, 1.1) },
-  'borders-casing': { 'line-width': zoomWidth(1.2, 2.2), 'line-opacity': 0.6 },
-  borders: { 'line-width': zoomWidth(0.5, 1.1) },
+  // Staatsgrenzen kräftiger als die Küsten (2026-12-16, auf Wunsch: die
+  // österreichische Grenze war in den Farbkarten schlecht zu sehen)
+  'borders-casing': { 'line-width': zoomWidth(2.6, 4.6), 'line-opacity': 0.9 },
+  borders: { 'line-width': zoomWidth(1.2, 2.2) },
   // Bundesländer: feste Breiten, weil die Strichelung mit der Breite skaliert —
   // beide Paare ergeben weiter 3 px Strich / 2 px Lücke
   'admin1-casing': { 'line-width': 1.4, 'line-opacity': 0.6, 'line-dasharray': [3 / 1.4, 2 / 1.4] },

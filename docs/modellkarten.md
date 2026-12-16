@@ -1119,7 +1119,10 @@ mehr mit der Vorlage überein.
   das wie eine dicke Linie wirkte.
 - **Grenzen und Küsten** der Modellkarten: eigener `MODEL_MAP_STYLE` in
   `render/basemap.ts` (Globus und Panels), Breite wächst mit dem Zoom
-  (Kern 0,5 → 1,1 px, Casing 1,2 → 2,2 px, Deckkraft 0,6). Die übrigen Karten
+  (Kern 0,5 → 1,1 px, Casing 1,2 → 2,2 px, Deckkraft 0,6). **Staatsgrenzen seit
+  2026-12-16 kräftiger** (auf Wunsch, die AT-Grenze ging in den Farbkarten
+  zwischen den Isolinien unter): Kern 1,2 → 2,2 px, Casing 2,6 → 4,6 px,
+  Deckkraft 0,9; Küsten bleiben fein. Die übrigen Karten
   behalten `BASE_STYLE`. Bundesländer mit fester Breite, damit die
   Strichelung 3/2 px bleibt (`line-dasharray` skaliert mit der Breite).
 
