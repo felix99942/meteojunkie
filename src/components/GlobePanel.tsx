@@ -106,6 +106,7 @@ import { allNews, peakMs, type NewsDoc, type NewsEvent } from '../config/news'
 import { NewsTicker, WeatherNewsPanel } from './WeatherNews'
 import { useNewsMarkers } from './useNewsMarkers'
 import { isBoolean, takeResume, useResume } from '../lib/resume'
+import { useIsPhone } from '../lib/useIsPhone'
 
 const isGlobeModelId = (v: unknown): v is GlobeModelId => typeof v === 'string' && GLOBE_MODELS.some((m) => m.id === v)
 const isGlobeViewId = (v: unknown): v is GlobeViewId => typeof v === 'string' && GLOBE_VIEWS.some((w) => w.id === v)
@@ -211,6 +212,10 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
   const stars = useMemo(() => starTileDataUrl(STAR_TILE, 900, Math.min(2, window.devicePixelRatio || 1)), [])
   const mapRef = useRef<maplibregl.Map | null>(null)
   const [mapReady, setMapReady] = useState(false)
+  // Handy: Ebenenliste einklappbar und zu Beginn zu — offen deckte sie die halbe Karte ab
+  const phone = useIsPhone()
+  const [layersOpen, setLayersOpen] = useState(false)
+  const layersShown = !phone || layersOpen
 
   // Modell, Ausschnitt, Größe und Ebenen überstehen ein automatisches Neuladen (`lib/resume.ts`)
   const [modelId, setModelId] = useState<GlobeModelId>(() => takeResume('globe.model', isGlobeModelId) ?? DEFAULT_GLOBE_MODEL)
@@ -1409,6 +1414,17 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
         {/* Oben links: die Ebenen zum Anhaken (groß — sie werden ständig
             umgeschaltet), darunter der Wert am Zeiger */}
         <div className="globe-corner">
+          {phone && (
+            <button
+              type="button"
+              className={`globe-layers-toggle${layersOpen ? ' is-active' : ''}`}
+              aria-expanded={layersOpen}
+              onClick={() => setLayersOpen((o) => !o)}
+            >
+              Ebenen {layersOpen ? '▴' : '▾'}
+            </button>
+          )}
+          {layersShown && (
           <div className="globe-layers" role="group" aria-label="Ebenen über der Karte">
             {shownContours.map((c) => (
               <label key={c.id} className="globe-layer" title={c.title}>
@@ -1539,7 +1555,9 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
               <input type="checkbox" checked={topo} onChange={(e) => setTopo(e.target.checked)} /> Topografie
             </label>
           </div>
+          )}
           {/* Wetternews unter den Ebenen, in der Karte statt in der Kopfleiste (Wunsch) */}
+          {layersShown && (
           <button
             type="button"
             className={`news-toggle${newsOpen ? ' is-active' : ''}`}
@@ -1550,6 +1568,7 @@ export function GlobePanel({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
             <span className="news-toggle-dot" aria-hidden="true" />
             Wetternews{newsEvents ? <span className="news-toggle-n">{newsEvents.length}</span> : null}
           </button>
+          )}
         </div>
           <div className="globe-readout globe-readout-top" aria-live="polite">
             {readout ? (

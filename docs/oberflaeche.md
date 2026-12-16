@@ -253,3 +253,16 @@ Satelliten groß, Radar-Legende hoch.
   immer `GlobePanel`, der Umschalter Globusansicht/4/6 Panels (`.globe-mode-seg`) ist aus. Die
   gespeicherte Wahl bleibt für den Desktop. Achtung: `.globe-seg` tragen auch die Ausschnitte
   (Globus/Europa/…) und die Nachrichtenreiter — nie die ganze Klasse ausblenden.
+- **Quer gehaltenes Handy zählt als Handy** (`PHONE_QUERY` in `lib/useIsPhone.ts`, dieselbe
+  Bedingung an JEDEM Handy-Block im CSS: `(max-width: 760px), (max-height: 500px) and (pointer:
+  coarse)`). 844 × 390 lag über der Breitengrenze und bekam die Desktop-Ansicht. Die
+  Touch-Bedingung hält den Desktop heraus (Pixelvergleich: unverändert).
+- **Meteogramm: Drehen-Knopf** rechts neben der Zeitraumwahl (auf Wunsch). Android/Chrome:
+  Vollbild + `screen.orientation.lock('landscape')`; Safari auf dem iPhone kann das nicht — dann
+  ein Hinweis, das Handy selbst zu drehen. QUER gibt es 3/7/16 Tage (Vorgabe 7), hochkant
+  weiter 2/3/7; beide Wahlen getrennt gemerkt. Der Bereich scrollt samt Leisten.
+- **Globus: Ebenenliste einklappbar** (Knopf „Ebenen", am Handy zu Beginn zu), Wetternews
+  klappt mit.
+- **Satellit am Handy: Erklärtexte nur auf Tipp** (auf Wunsch — sie deckten fast das ganze Bild
+  ab). Die Legende zeigt nur die Kennung mit ⓘ („MTG ⓘ"), ein Tipp blendet die Texte ein
+  (`.is-notes-open`). Dafür ist die Legende am Handy antippbar (`pointer-events: auto`).

@@ -6438,7 +6438,7 @@ button:focus-visible {
 
 
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
   .app {
     padding: 4px;
     gap: 4px;
@@ -7332,7 +7332,7 @@ button:focus-visible {
   }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
   .avwx-body {
     flex-direction: column;
   }
@@ -7344,7 +7344,7 @@ button:focus-visible {
   }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
   /* Der Eckkasten liegt über dem Diagramm; der Hinweis steht weiter im Impressum */
   .legal-copy {
     display: none;
@@ -7668,7 +7668,7 @@ button:focus-visible {
 }
 
 /* --- Handy: obere Leiste der Panel-Bereiche (Ensemble, Soundings) und Satellit ------------- */
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
   /* Umbrechen statt die Seite seitlich zu verbreitern (Ensemble stand bei 1.093 px Breite) */
   .topbar {
     flex-wrap: wrap;
@@ -7781,6 +7781,18 @@ button:focus-visible {
     top: 6px;
     width: auto;
     max-height: calc(100% - 12px);
+  }
+  /* Satellit: Erklärtexte nur auf Tipp — sie deckten fast das ganze Bild ab */
+  .satellite-legend:not(.is-notes-open) .satellite-note {
+    display: none;
+  }
+  .satellite-legend:not(.is-notes-open) .radar-legend-cap::after {
+    content: ' ⓘ';
+  }
+  .satellite-legend {
+    max-width: calc(100% - 20px);
+    pointer-events: auto;
+    cursor: pointer;
   }
   /* Satellit/Radar: die Statuszeile darf umbrechen */
   .radar-sub {
@@ -7924,4 +7936,48 @@ button:focus-visible {
 .phone-nav-item.is-active {
   border-color: var(--nav);
   background: color-mix(in srgb, var(--nav) 24%, var(--bg-control));
+}
+
+/* Handy: Knopf zum Auf- und Zuklappen der Ebenenliste im Globus (nur dort gerendert) */
+.globe-layers-toggle {
+  pointer-events: auto;
+  align-self: flex-start;
+  padding: 6px 12px;
+  font-size: 14px;
+  color: var(--ink);
+  background: rgba(20, 21, 24, 0.88);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.globe-layers-toggle.is-active {
+  border-color: var(--accent);
+}
+
+/* Meteogramm am Handy: Drehen-Knopf rechts in der Leiste, Hinweis fürs iPhone darunter */
+.phone-rotate {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 8px;
+  color: var(--ink);
+  background: var(--bg-control);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.phone-rotate.is-active {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.phone-rotate-hint {
+  flex: 1 1 100%;
+  padding: 5px 8px;
+  font-size: 12.5px;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--accent) 18%, var(--bg-panel));
+  border: 1px solid var(--accent);
+  border-radius: 4px;
 }

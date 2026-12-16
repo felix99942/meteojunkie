@@ -10,7 +10,14 @@
 import { useSyncExternalStore } from 'react'
 
 export const PHONE_MAX_PX = 760
-export const PHONE_QUERY = `(max-width: ${PHONE_MAX_PX}px)`
+/**
+ * Zweiter Fall (2026-12-16): das QUER gehaltene Handy — 844 × 390 ist breiter als die Grenze und
+ * bekäme sonst die Desktop-Ansicht mit auf 390 px Höhe zusammengedrückten Diagrammen. Erkannt an
+ * geringer Höhe UND Touch-Bedienung; ein Desktop mit Maus fällt nie darunter. Im CSS steht
+ * dieselbe Bedingung an jedem Handy-Block.
+ */
+export const PHONE_QUERY = `(max-width: ${PHONE_MAX_PX}px), (max-height: 500px) and (pointer: coarse)`
+export const LANDSCAPE_QUERY = '(orientation: landscape)'
 
 function subscribe(cb: () => void): () => void {
   const mq = window.matchMedia(PHONE_QUERY)
@@ -23,4 +30,15 @@ const snapshot = () => window.matchMedia(PHONE_QUERY).matches
 /** true in der Handy-Ansicht; reagiert auf Drehen und Größenänderung. */
 export function useIsPhone(): boolean {
   return useSyncExternalStore(subscribe, snapshot, () => false)
+}
+
+function subscribeLandscape(cb: () => void): () => void {
+  const mq = window.matchMedia(LANDSCAPE_QUERY)
+  mq.addEventListener('change', cb)
+  return () => mq.removeEventListener('change', cb)
+}
+
+/** true im Querformat (nur zusammen mit `useIsPhone` sinnvoll: Handy quer gedreht). */
+export function useIsLandscape(): boolean {
+  return useSyncExternalStore(subscribeLandscape, () => window.matchMedia(LANDSCAPE_QUERY).matches, () => false)
 }

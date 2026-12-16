@@ -272,7 +272,8 @@ npm run preview   # gebautes dist/ servieren
   Aussage, die hier gerade behoben wurde (vgl. „lieber nichts zeigen" im
   Satellitenbereich).
 - **HANDY-ANSICHT unter 760 px** (`lib/useIsPhone.ts`, CSS-Block
-  `@media (max-width: 760px)` am Ende von `index.css`): JEDE Handy-Regel hängt
+  `@media (max-width: 760px), (max-height: 500px) and (pointer: coarse)` am Ende von `index.css` —
+  seit 2026-12-16 zählt das QUER gehaltene Handy mit): JEDE Handy-Regel hängt
   an dieser einen Grenze, die Desktop-Ansicht bleibt dadurch unberührt — Regeln
   nie in die Grundregeln schreiben. Geprüft wird das per Pixelvergleich des
   Desktops bei Pixeldichte 1 gegen `master` (muss identisch sein). Stand

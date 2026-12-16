@@ -212,6 +212,7 @@ function ProductSelect({ value, onChange, title }: { value: string; onChange: (i
 }
 
 function RegionalSatellite({ productId, setProductId }: { productId: string; setProductId: (id: string) => void }) {
+  const [notesOpen, setNotesOpen] = useState(false)
   const product = getSatelliteProduct(productId)
   const views = useMemo(() => viewsFor(product), [product])
   /** Himawari zeigt Südostasien — Karte, Ortsnamen und Bezugspunkt wechseln mit. */
@@ -998,7 +999,12 @@ function RegionalSatellite({ productId, setProductId }: { productId: string; set
             )}
           </div>
         )}
-        <div className="radar-legend satellite-legend">
+        {/* Handy: die Erklärtexte deckten fast das ganze Bild ab — dort nur die Kennung, ein Tipp
+            darauf blendet sie ein (`.is-notes-open`, im Handy-CSS) */}
+        <div
+          className={`radar-legend satellite-legend${notesOpen ? ' is-notes-open' : ''}`}
+          onClick={() => setNotesOpen((o) => !o)}
+        >
           <span className="radar-legend-cap">
             {product.mission === 'HIM' ? 'Himawari-9' : product.mission}
             {product.dayOnly && <span className="satellite-dayonly"> · nur tagsüber</span>}

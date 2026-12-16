@@ -22,7 +22,7 @@
 // sich aber den `lockedLocation` mit Punktprognosen/Ensemble/Profil: wer den
 // Ort dort setzt, sieht ihn hier sofort, und umgekehrt.
 
-import { Fragment, useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { seriesKey } from '../lib/dataKey'
 import type { HourlySeries } from '../api/openmeteo'
 import { useMeteogramSeries } from '../api/queries'
@@ -49,7 +49,7 @@ import { useWorkbench } from '../state/workbench'
 import { LocationPicker } from './LocationPicker'
 import { QuickPoints } from './QuickPoints'
 import { OpenMeteoAttribution } from './Attribution'
-import { useIsPhone } from '../lib/useIsPhone'
+import { useIsLandscape, useIsPhone } from '../lib/useIsPhone'
 import { SnowForecast } from './SnowForecast'
 
 const DEFAULT_MODEL = 'ecmwf_ifs025'
@@ -81,6 +81,45 @@ const MS_PER_DAY = 86_400_000
 /** Zeiträume der Handy-Ansicht (Tage ab heute) und die Vorgabe. */
 const PHONE_DAY_OPTIONS = [2, 3, 7] as const
 const PHONE_DEFAULT_DAYS = 3
+/** Handy QUER (2026-12-16, auf Wunsch): mehr Breite, also weiter schauen — Globalmodelle bis 16 Tage */
+const LANDSCAPE_DAY_OPTIONS = [3, 7, 16] as const
+const LANDSCAPE_DEFAULT_DAYS = 7
+
+type LockableOrientation = ScreenOrientation & { lock?: (o: 'landscape') => Promise<void>; unlock?: () => void }
+
+/**
+ * Ins Querformat: Android/Chrome erlaubt das Sperren der Ausrichtung nur im Vollbild; Safari auf
+ * dem iPhone kann es gar nicht — dann bleibt nur der Hinweis, das Handy selbst zu drehen.
+ */
+async function enterLandscape(): Promise<boolean> {
+  try {
+    if (!document.fullscreenElement) await document.documentElement.requestFullscreen?.()
+    const o = screen.orientation as LockableOrientation
+    if (!o?.lock) throw new Error('kein lock')
+    await o.lock('landscape')
+    return true
+  } catch {
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {})
+    return false
+  }
+}
+
+function leaveLandscape() {
+  ;(screen.orientation as LockableOrientation)?.unlock?.()
+  if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {})
+}
+
+/** Handy mit Drehpfeil */
+function RotateIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="7" y="2.5" width="10" height="17" rx="2" />
+      <path d="M11 17h2" />
+      <path d="M20.5 9.5a9 9 0 0 1-2.2 8.2" />
+      <path d="M18.3 17.7l-.1-2.6 2.5.4" />
+    </svg>
+  )
+}
 /**
  * Zeilenhöhe in der Handy-Ansicht (px, inkl. Kopfzeile und Achsen). Auf dem
  * Desktop teilen sich die Zeilen die Fensterhöhe per Flex; auf 844 px
@@ -280,7 +319,23 @@ function MeteogramView({ nav }: { nav: ReactNode }) {
   // HANDY: 16 Tage auf 390 px sind ein Teppich aus Symbolen — dort ein
   // wählbarer kürzerer Zeitraum ab heute (Vorgabe 3 Tage). Desktop unverändert.
   const isPhone = useIsPhone()
-  const [phoneDays, setPhoneDays] = useState(PHONE_DEFAULT_DAYS)
+  const landscape = useIsLandscape() && isPhone
+  const [portraitDays, setPortraitDays] = useState(PHONE_DEFAULT_DAYS)
+  const [landscapeDays, setLandscapeDays] = useState(LANDSCAPE_DEFAULT_DAYS)
+  const phoneDays = landscape ? landscapeDays : portraitDays
+  const setPhoneDays = landscape ? setLandscapeDays : setPortraitDays
+  const dayOptions = landscape ? LANDSCAPE_DAY_OPTIONS : PHONE_DAY_OPTIONS
+  /** iPhone: Drehen per Knopf geht nicht — kurz einblenden, dass man selbst drehen muss */
+  const [rotateHint, setRotateHint] = useState(false)
+  useEffect(() => {
+    if (!rotateHint) return
+    const t = window.setTimeout(() => setRotateHint(false), 4500)
+    return () => window.clearTimeout(t)
+  }, [rotateHint])
+  // Selbst gedreht: der Hinweis hat sich erledigt
+  useEffect(() => {
+    if (landscape) setRotateHint(false)
+  }, [landscape])
   const gridMs = useMemo(() => {
     const all = timeGridMs().filter((t) => t <= horizon)
     if (!isPhone || !all.length) return all
@@ -559,7 +614,7 @@ function MeteogramView({ nav }: { nav: ReactNode }) {
         </label>
         {isPhone && (
           <span className="phone-days" role="group" aria-label="Zeitraum">
-            {PHONE_DAY_OPTIONS.map((d) => (
+            {dayOptions.map((d) => (
               <button
                 key={d}
                 type="button"
@@ -569,6 +624,25 @@ function MeteogramView({ nav }: { nav: ReactNode }) {
                 {d} Tage
               </button>
             ))}
+          </span>
+        )}
+        {isPhone && (
+          <button
+            type="button"
+            className={`phone-rotate${landscape ? ' is-active' : ''}`}
+            title={landscape ? 'Zurück ins Hochformat' : 'Handy quer drehen — mehr Tage im Blick'}
+            aria-label={landscape ? 'Zurück ins Hochformat' : 'Ins Querformat drehen'}
+            onClick={async () => {
+              if (landscape) leaveLandscape()
+              else if (!(await enterLandscape())) setRotateHint(true)
+            }}
+          >
+            <RotateIcon />
+          </button>
+        )}
+        {rotateHint && (
+          <span className="phone-rotate-hint" role="status">
+            Bitte das Handy quer drehen (Ausrichtungssperre aus) — dann bis 16 Tage.
           </span>
         )}
         <span className="label-muted" title={RUN_TITLE}>
