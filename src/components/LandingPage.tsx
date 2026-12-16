@@ -21,7 +21,8 @@ import { nearestStepIndex, runMs, sampleWind, validMs, type GlobeMeta, type Glob
 import { runLabel, validLabel } from '../config/globeFormat'
 import { AVIATION_NAV_ENABLED, POINT_FORECASTS_ENABLED } from '../config/features'
 import { buildLabel, buildTitle } from '../config/build'
-import { NAV_GROUPS, visibleNavTabs, type NavGroup } from '../config/navigation'
+import { NAV_GROUPS, visibleNavTabs } from '../config/navigation'
+import { NavIcon } from './NavIcon'
 import { useAppView } from '../state/appView'
 
 /** Läufe, die auf der Modellkarten-Kachel stehen */
@@ -42,11 +43,6 @@ function lineStrings(fc: FeatureCollection | undefined): number[][][] {
   return out
 }
 
-/** So lange bleibt das Menü stehen, nachdem die Maus es verlassen hat (ms) */
-const MENU_CLOSE_MS = 500
-/** So lange muss die Maus auf der Nachbarsäule bleiben, bevor sie aufklappt (ms) */
-const MENU_SWITCH_MS = 180
-
 /**
  * Nur im Dev-Server: `?hatwind=u,v` (m/s) gibt der Mütze einen festen Wind —
  * lokal fehlt der IFS-Lauf, ohne den der Bommel nie weht. Im Build hart aus.
@@ -66,46 +62,6 @@ export function LandingPage() {
   const titleRef = useRef<HTMLHeadingElement>(null)
   const [caption, setCaption] = useState<string | null>(null)
   const [runs, setRuns] = useState<Partial<Record<GlobeModelId, GlobeMeta>>>({})
-  /**
-   * Aufgeklappte Säule: beim Überfahren, per Klick/Tipp umschaltbar. Touch
-   * löst vor dem Klick ein `mouseenter` aus — ein Klick kurz danach klappt
-   * deshalb nicht gleich wieder zu (dieselbe Regel wie in der Navigation).
-   */
-  const [open, setOpen] = useState<NavGroup | null>(null)
-  const openedAt = useRef(0)
-  // Verzögert schließen und wechseln: wer vom Kopf zum Eintrag fährt, verlässt die Säule
-  // kurz oder streift die Nachbarsäule, und das Menü war dann schon weg
-  const closeTimer = useRef(0)
-  const switchTimer = useRef(0)
-  useEffect(
-    () => () => {
-      clearTimeout(closeTimer.current)
-      clearTimeout(switchTimer.current)
-    },
-    [],
-  )
-  const hoverOpen = (g: NavGroup) => {
-    clearTimeout(closeTimer.current)
-    clearTimeout(switchTimer.current)
-    if (open === g) return
-    const show = () => {
-      openedAt.current = Date.now()
-      setOpen(g)
-    }
-    if (open) switchTimer.current = window.setTimeout(show, MENU_SWITCH_MS)
-    else show()
-  }
-  const hoverLeave = () => {
-    clearTimeout(switchTimer.current)
-    closeTimer.current = window.setTimeout(() => setOpen(null), MENU_CLOSE_MS)
-  }
-  const clickColumn = (g: NavGroup) => {
-    clearTimeout(closeTimer.current)
-    clearTimeout(switchTimer.current)
-    if (open === g && Date.now() - openedAt.current < 600) return
-    setOpen((cur) => (cur === g ? null : g))
-  }
-
   useEffect(() => {
     const lines = linesRef.current
     const wind = windRef.current
@@ -328,45 +284,43 @@ export function LandingPage() {
           {caption && <span className="landing-caption">{caption}</span>}
         </div>
       </section>
-      {/* Drei Säulen statt einer Kachelwand (auf Wunsch): die Frage zuerst,
-          die Bereiche klappen darunter auf */}
-      <div className="landing-columns" onMouseLeave={hoverLeave}>
+      {/* EINE Symbolreihe (2026-12-16, auf Wunsch „zu viele Elemente, zu
+          unsymmetrisch"): alle Bereiche als gleich große Kacheln, die Gruppe
+          trägt nur noch die Farbe und einen kleinen Namen darüber. Ein Klick
+          führt direkt in den Bereich. Die Gruppen sind so breit wie ihre
+          Kachelzahl — jede Kachel gleich breit, egal in welcher Gruppe. */}
+      <nav className="landing-groups" aria-label="Bereiche">
         {NAV_GROUPS.map((g) => {
           const items = tabs.filter((t) => t.group === g.key)
-          const isOpen = open === g.key
           return (
-            <section
-              key={g.key}
-              className={`landing-column is-${g.key}${isOpen ? ' is-open' : ''}`}
-              onMouseEnter={() => hoverOpen(g.key)}
-            >
-              <button type="button" className="landing-column-head" aria-expanded={isOpen} onClick={() => clickColumn(g.key)}>
-                {/* nur Name + Bereiche, ohne Beschreibung (auf Wunsch, 2026-12-11) */}
-                <strong>{g.label}</strong>
-                <em>{items.map((t) => t.label).join(' · ')}</em>
-              </button>
-              {/* immer gerendert, damit das Aufklappen animiert werden kann
-                  (Gitter 0fr ↔ 1fr); zugeklappt `inert` */}
-              <div className="landing-column-items" inert={!isOpen}>
-                <div className="landing-column-inner">
-                  {items.map((t) => (
-                    <button key={t.id} type="button" className="landing-item" title={t.title} onClick={() => setView(t.id)}>
-                      <strong>{t.label}</strong>
-                      {t.id === 'globe' && (
-                        <em>
-                          {RUN_MODELS.filter((m) => runs[m.id])
-                            .map((m) => `${m.label} ${runLabel(runMs(runs[m.id]!))}`)
-                            .join(' · ') || ' '}
-                        </em>
-                      )}
-                    </button>
-                  ))}
-                </div>
+            <section key={g.key} className={`landing-group is-${g.key}`} style={{ flexGrow: items.length }} aria-label={g.label}>
+              <h2 className="landing-group-head" title={g.blurb}>
+                {g.label}
+              </h2>
+              <div className="landing-group-tiles" style={{ gridTemplateColumns: `repeat(${items.length}, 1fr)` }}>
+                {items.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    className="landing-item"
+                    title={
+                      t.id === 'globe'
+                        ? [t.title, RUN_MODELS.filter((m) => runs[m.id]).map((m) => `${m.label} ${runLabel(runMs(runs[m.id]!))}`).join(' · ')]
+                            .filter(Boolean)
+                            .join('\n')
+                        : t.title
+                    }
+                    onClick={() => setView(t.id)}
+                  >
+                    <NavIcon view={t.id} size={30} />
+                    <span>{t.label}</span>
+                  </button>
+                ))}
               </div>
             </section>
           )
         })}
-      </div>
+      </nav>
       {/* Impressum MUSS von jeder Seite aus erreichbar sein (§ 18 MStV) —
           ohne Leiste steht es hier */}
       <footer className="landing-foot">

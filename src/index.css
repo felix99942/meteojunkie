@@ -7157,172 +7157,81 @@ button:focus-visible {
 
 /* Drei Säulen: Vorhersage · Beobachtung · Auswertung — die Bereiche klappen
    unter dem Kopf auf (beim Überfahren, per Tipp) */
-.landing-columns {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
-  align-items: start;
+.landing-groups {
+  display: flex;
+  gap: 18px;
   padding: 0 2px;
 }
 
-.landing-column {
-  position: relative;
-  border: 1px solid color-mix(in srgb, var(--nav) 30%, var(--border));
-  border-top: 3px solid var(--nav);
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--nav) 5%, var(--bg-panel));
-  transition:
-    border-color 0.2s ease,
-    background 0.2s ease;
+.landing-group {
+  flex-basis: 0;
+  min-width: 0;
 }
 
-.landing-column.is-open {
-  border-color: color-mix(in srgb, var(--nav) 65%, var(--border));
-  background: color-mix(in srgb, var(--nav) 9%, var(--bg-panel));
-}
-
-.landing-column.is-forecast {
+.landing-group.is-forecast {
   --nav: #3fbf94;
 }
 
-.landing-column.is-imagery {
+.landing-group.is-imagery {
   --nav: #d59220;
 }
 
-.landing-column.is-verify {
+.landing-group.is-verify {
   --nav: #e8776c;
 }
 
-.landing-column-head {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  width: 100%;
-  padding: 16px 18px 14px;
-  text-align: left;
-  border: none;
-  background: transparent;
-  cursor: pointer;
-}
-
-.landing-column-head strong {
-  font-size: 30px;
-  line-height: 1.1;
-  font-weight: 800;
+/* Gruppenname klein über einer Linie in der Gruppenfarbe */
+.landing-group-head {
+  margin: 0 0 8px;
+  padding: 0 2px 5px;
+  border-bottom: 2px solid var(--nav);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--nav);
 }
 
-/* Die Bereiche als Vorschau in einer Zeile — sieht man, was drinsteht, bevor
-   die Säule aufklappt */
-.landing-column-head em {
-  font-style: normal;
-  font-size: 14px;
-  color: var(--ink-muted);
-}
-
-/* AUFPOPPEN nach OBEN über das Windbild (auf Wunsch): als Fläche ÜBER der
-   Säule, damit nichts nach unten aus dem Bild geschoben wird — eine erste
-   Fassung klappte nach unten auf, und bei sieben Vorhersage-Bereichen lag die
-   Hälfte unter dem Fensterrand. Halbtransparent, die Strömung bleibt sichtbar. */
-/* Brücke über den Spalt zwischen Säule und Menü: dort wäre die Maus sonst kurz draußen */
-.landing-column.is-open::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 100%;
-  height: 10px;
-}
-.landing-column-items {
-  position: absolute;
-  z-index: 5;
-  left: -1px;
-  right: -1px;
-  bottom: calc(100% + 8px);
-  max-height: 62vh;
-  overflow-y: auto;
-  padding: 12px;
-  border: 1px solid color-mix(in srgb, var(--nav) 55%, var(--border));
-  border-radius: 6px;
-  background: rgba(16, 18, 22, 0.86);
-  backdrop-filter: blur(6px);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
-  opacity: 0;
-  visibility: hidden;
-  transform: translateY(10px) scale(0.98);
-  transform-origin: bottom center;
-  transition:
-    opacity 0.2s ease,
-    transform 0.25s ease,
-    visibility 0s linear 0.25s;
-}
-
-.landing-column.is-open .landing-column-items {
-  opacity: 1;
-  visibility: visible;
-  transform: none;
-  transition:
-    opacity 0.2s ease,
-    transform 0.25s ease,
-    visibility 0s;
-}
-
-/* Viele Bereiche zweispaltig, wenige untereinander */
-.landing-column-inner {
+.landing-group-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-  gap: 6px;
+  gap: 8px;
 }
 
+/* Alle Kacheln gleich: Symbol groß, Name darunter */
 .landing-item {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
-  padding: 9px 12px;
-  text-align: left;
-  border: 1px solid color-mix(in srgb, var(--nav) 22%, var(--border));
-  border-left: 3px solid var(--nav);
-  border-radius: 4px;
-  background: var(--bg-panel);
-  color: var(--ink-secondary);
-  cursor: pointer;
-  opacity: 0;
-  transform: translateY(-6px);
-  transition:
-    opacity 0.25s ease,
-    transform 0.25s ease,
-    background 0.15s ease;
-}
-
-.landing-column.is-open .landing-item {
-  opacity: 1;
-  transform: none;
-}
-
-/* gestaffelt einblenden — die Einträge „poppen" nacheinander auf */
-.landing-column.is-open .landing-item:nth-child(2) { transition-delay: 0.04s; }
-.landing-column.is-open .landing-item:nth-child(3) { transition-delay: 0.08s; }
-.landing-column.is-open .landing-item:nth-child(4) { transition-delay: 0.12s; }
-.landing-column.is-open .landing-item:nth-child(5) { transition-delay: 0.16s; }
-.landing-column.is-open .landing-item:nth-child(6) { transition-delay: 0.2s; }
-.landing-column.is-open .landing-item:nth-child(7) { transition-delay: 0.24s; }
-
-.landing-item:hover {
-  background: color-mix(in srgb, var(--nav) 14%, var(--bg-panel));
-}
-
-.landing-item strong {
-  font-size: 15px;
-  color: var(--ink);
-}
-
-.landing-item em {
-  font-style: normal;
-  font-size: 11.5px;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 14px 4px 11px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--nav) 6%, var(--bg-panel));
   color: var(--nav);
-  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    transform 0.15s ease;
+}
+
+.landing-item:hover,
+.landing-item:focus-visible {
+  border-color: var(--nav);
+  background: color-mix(in srgb, var(--nav) 16%, var(--bg-panel));
+  transform: translateY(-2px);
+}
+
+.landing-item span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /* mit der Fensterbreite: bei 12 Kacheln passt „Modellkarten" auch auf 1280 px */
+  font-size: clamp(11.5px, 0.9vw, 14px);
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .landing-foot {
@@ -7335,7 +7244,6 @@ button:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .landing-column-items,
   .landing-item {
     transition: none;
   }
@@ -7366,21 +7274,13 @@ button:focus-visible {
     white-space: normal;
     width: 90vw;
   }
-  .landing-columns {
-    grid-template-columns: 1fr;
+  /* Handy: Gruppen untereinander, je drei Kacheln in der Reihe */
+  .landing-groups {
+    flex-direction: column;
+    gap: 14px;
   }
-  /* Handy: Säulen untereinander — dort nach UNTEN aufklappen, im Fluss */
-  .landing-column-items {
-    position: static;
-    max-height: none;
-    margin: 0 10px 10px;
-    display: none;
-  }
-  .landing-column.is-open .landing-column-items {
-    display: block;
-  }
-  .landing-column.is-open::before {
-    display: none;
+  .landing-group-tiles {
+    grid-template-columns: repeat(3, 1fr) !important;
   }
 }
 

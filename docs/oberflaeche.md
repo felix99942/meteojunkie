@@ -69,13 +69,24 @@
   vorn war es überflüssig. Im Dev-Build: `?base=fallback`, `?t=…`.
   **Auf der Startseite KEINE Navigationsleiste** (auf Wunsch):
   darunter stehen DREI SÄULEN (Vorhersage · Beobachtung · Auswertung), deren
-  Bereiche beim Überfahren/Antippen NACH OBEN über das Windbild aufpoppen
+  Bereiche bis 2026-12-16 beim Überfahren/Antippen NACH OBEN über das Windbild aufpoppten
   (halbtransparent, zweispaltig) — eine erste Fassung klappte nach unten auf
   und schob die Hälfte unter den Fensterrand; auf dem Handy (Säulen
   untereinander) klappen sie im Fluss nach unten. Seit 2026-12-11 (auf
   Wunsch) OHNE Beschreibungstexte: die Säule zeigt nur den Gruppennamen groß
   und darunter grau ihre Bereiche, die aufgepoppten Einträge nur den Namen
-  (die `blurb`-Felder in `config/navigation.ts` bleiben stehen, falls die Texte zurück sollen). **Das Impressum steht dort
+  (die `blurb`-Felder in `config/navigation.ts` bleiben stehen, falls die Texte zurück sollen).
+  **Seit 2026-12-16 EINE SYMBOLREIHE statt Säulen** (auf Wunsch „intuitiver",
+  dann „zu viele Elemente, zu unsymmetrisch"): alle Bereiche als GLEICH GROSSE
+  Kacheln (Strich-Symbol aus `NavIcon.tsx` über dem Namen) in einer Reihe, ein
+  Klick führt hinein. Die Gruppe trägt nur die Farbe und einen kleinen Namen
+  über einer Linie; jede Gruppe ist so breit wie ihre Kachelzahl (`flexGrow`),
+  damit alle Kacheln gleich breit sind. Live 12 Kacheln (6/5/1), bei 1280 und
+  1920 px wird kein Name gekürzt (Schrift `clamp` an der Fensterbreite). Eine
+  Zwischenfassung mit Kacheln IN den drei Säulen war zu unruhig (7/6/1 Einträge,
+  ungleich hohe Kästen). Die Gruppenbeschreibung steht im Tooltip des
+  Gruppennamens, die Läufe der Modellkarten im Tooltip ihrer Kachel. Handy:
+  Gruppen untereinander, drei Kacheln je Reihe. **Das Impressum steht dort
   unten als Link** (§ 18 MStV: aus jeder Seite erreichbar). Der Eintrag
   „Modellkarten" nennt die aktuellen Läufe von IFS, ICON-D2 und Varda.
 - **Eigene Bereiche statt Panel-Modi** (`state/appView.ts`, `AppNav`).
