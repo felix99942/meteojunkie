@@ -279,3 +279,8 @@ Satelliten groß, Radar-Legende hoch.
 - **Radarlegende am Handy eingeklappt** (auf Wunsch): sichtbar bleibt die Farbskala mit
   „dBZ · Blitze ▾" (`.radar-legend-more`, am Desktop `display: none`); ein Tipp blendet die
   Blitz-Zeilen und „keine Radardaten" ein (`.is-notes-open`, wie beim Satellit).
+- **Standort-Knopf am Handy** (⌖ neben der Ortssuche, `LocationPicker`, auf Wunsch): setzt
+  `lockedLocation` auf den Gerätestandort, auf 0,01° (~1 km) gerundet — feiner löst kein Modell
+  auf, und die Koordinate geht als Punktabfrage an Open-Meteo. Name „Mein Standort", weil
+  Open-Meteo kein Reverse-Geocoding hat. Nur am Handy gerendert; braucht HTTPS (live gegeben)
+  und die Freigabe im Browser, sonst eine Meldung statt eines stillen Fehlers.

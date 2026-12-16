@@ -8077,3 +8077,24 @@ button:focus-visible {
   border: 1px solid var(--accent);
   border-radius: 4px;
 }
+
+/* Handy: Standort-Knopf neben der Ortssuche (nur dort gerendert) */
+.location-picker form {
+  display: flex;
+  gap: 6px;
+}
+
+.location-gps {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 9px;
+  color: var(--accent);
+  background: var(--bg-control);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.location-gps.is-busy {
+  opacity: 0.5;
+}

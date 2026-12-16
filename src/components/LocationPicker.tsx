@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { searchLocations, type GeoResult } from '../api/openmeteo'
 import { useWorkbench } from '../state/workbench'
+import { useIsPhone } from '../lib/useIsPhone'
 
 // "52.5, 13.4" oder "52.5 13.4" → direkte Koordinateneingabe
 const COORD_RE = /^\s*(-?\d+(?:\.\d+)?)[,;\s]+(-?\d+(?:\.\d+)?)\s*$/
@@ -16,6 +17,25 @@ const MIN_QUERY = 2
  */
 const DEBOUNCE_MS = 250
 
+/**
+ * Eigener Standort (Handy, auf Wunsch 2026-12-16): auf 0,01° gerundet (~1 km) — genauer
+ * löst kein Modell auf, und die Koordinate geht als Punktabfrage an Open-Meteo; eine
+ * metergenaue Position braucht dort niemand. Einen Ortsnamen gibt es nicht: Open-Meteo hat kein
+ * Reverse-Geocoding, also „Mein Standort".
+ */
+const GPS_ROUND = 100
+const GPS_TIMEOUT_MS = 15000
+
+function GpsIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="6.5" />
+      <circle cx="12" cy="12" r="2" fill="currentColor" />
+      <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+    </svg>
+  )
+}
+
 export function LocationPicker() {
   const lockedLocation = useWorkbench((s) => s.lockedLocation)
   const setLockedLocation = useWorkbench((s) => s.setLockedLocation)
@@ -29,6 +49,36 @@ export function LocationPicker() {
   // einer neueren Eingabe nicht überschreiben — beim Tippen überholen sich
   // Requests regelmäßig.
   const seqRef = useRef(0)
+  const phone = useIsPhone()
+  const [locating, setLocating] = useState(false)
+
+  function locate() {
+    if (!navigator.geolocation) {
+      setError('Standort wird vom Browser nicht unterstützt')
+      return
+    }
+    setLocating(true)
+    setError(null)
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLocating(false)
+        const lat = Math.round(pos.coords.latitude * GPS_ROUND) / GPS_ROUND
+        const lon = Math.round(pos.coords.longitude * GPS_ROUND) / GPS_ROUND
+        setLockedLocation({ lat, lon, label: 'Mein Standort' })
+      },
+      (err) => {
+        setLocating(false)
+        setError(
+          err.code === err.PERMISSION_DENIED
+            ? 'Standort nicht freigegeben'
+            : err.code === err.TIMEOUT
+              ? 'Standort nicht gefunden (Zeitüberschreitung)'
+              : 'Standort nicht verfügbar',
+        )
+      },
+      { enableHighAccuracy: false, timeout: GPS_TIMEOUT_MS, maximumAge: 5 * 60 * 1000 },
+    )
+  }
 
   // Suche BEIM TIPPEN, nicht erst auf Enter.
   useEffect(() => {
@@ -107,8 +157,21 @@ export function LocationPicker() {
             }
           }}
         />
+        {phone && (
+          <button
+            type="button"
+            className={`location-gps${locating ? ' is-busy' : ''}`}
+            onClick={locate}
+            disabled={locating}
+            title="Mein Standort"
+            aria-label="Mein Standort"
+          >
+            <GpsIcon />
+          </button>
+        )}
       </form>
       {pending && !results && <span className="label-muted">sucht …</span>}
+      {locating && <span className="label-muted">ortet …</span>}
       {error && <span className="location-error">{error}</span>}
       {lockedLocation && (
         <span className="location-current" title="Location-Lock — gemeinsamer Punkt aller Meteogramme">
