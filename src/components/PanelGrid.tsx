@@ -1,6 +1,7 @@
 import { isPanelSection, useAppView } from '../state/appView'
 import { useWorkbench, useVisiblePanels } from '../state/workbench'
 import { Panel } from './Panel'
+import { useIsPhone } from '../lib/useIsPhone'
 
 // Gerendert werden nur die sichtbaren Panels — die Configs der ausgeblendeten
 // bleiben im Store, ihre Daten werden aber nicht geholt (API-Budget, SPEC §1).
@@ -12,8 +13,9 @@ export function PanelGrid() {
   const section = isPanelSection(view) ? view : 'workbench'
   const layout = useWorkbench((s) => s.layouts[section])
   const visible = useVisiblePanels()
+  const phone = useIsPhone()
   return (
-    <main className={`panel-grid layout-${layout}`}>
+    <main className={`panel-grid layout-${phone ? 1 : layout}`}>
       {visible.map((index) => (
         <Panel key={index} index={index} />
       ))}

@@ -7666,3 +7666,262 @@ button:focus-visible {
 .globe-synop select {
   max-width: 170px;
 }
+
+/* --- Handy: obere Leiste der Panel-Bereiche (Ensemble, Soundings) und Satellit ------------- */
+@media (max-width: 760px) {
+  /* Umbrechen statt die Seite seitlich zu verbreitern (Ensemble stand bei 1.093 px Breite) */
+  .topbar {
+    flex-wrap: wrap;
+    gap: 6px;
+    row-gap: 6px;
+  }
+  /* Auf dem Handy ohne Nutzen: Titel, API-Zähler (Entwicklerhilfe) und die Panelzahl — dort
+     steht ohnehin ein Panel */
+  .topbar-title,
+  .topbar .api-usage,
+  .topbar .api-usage-reset,
+  .topbar .layout-picker {
+    display: none;
+  }
+  .preset-bar {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .preset-bar select {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: none;
+  }
+  .preset-bar input {
+    width: 90px;
+    min-width: 0;
+  }
+  /* Startseite: der Schriftzug bleibt in EINER Zeile (das „ie" mit der Mütze brach sonst um) */
+  .landing-hero-text {
+    max-width: 96%;
+  }
+  .landing-hero-text h1 {
+    white-space: nowrap;
+    font-size: clamp(28px, 11vw, 46px);
+  }
+  /* Modellkarten: auf dem Handy nur der Globus — der Umschalter zu 4/6 Panels entfällt */
+  .globe-seg.globe-mode-seg {
+    display: none;
+  }
+  /* Mausbedienung („Maus = ablesen, Klick = …") hilft auf dem Touchscreen nicht */
+  .ens-hint {
+    display: none;
+  }
+  /* Zeitschieber: Knöpfe und Zeit oben, der Regler darunter über die volle Breite */
+  .time-scrubber {
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    padding: 6px 8px;
+  }
+  .scrubber-track {
+    order: 3;
+    flex: 1 1 100%;
+  }
+  .scrubber-time {
+    min-width: 0;
+    margin-left: auto;
+    font-size: 14px;
+  }
+  .scrubber-controls button {
+    min-width: 32px;
+    padding: 5px 6px;
+  }
+  /* Soundings: das Skew-T braucht Höhe — feste Mindesthöhe, der Bereich scrollt (wie beim
+     Meteogramm). Mit geteilter Fensterhöhe blieben dem Diagramm ~200 px. */
+  .profile-split {
+    overflow-y: auto;
+  }
+  .profile-split > .panel-grid {
+    flex: 0 0 auto;
+    min-height: 620px;
+  }
+  .locmap,
+  .locmap-loading {
+    flex: 0 0 190px !important;
+  }
+  .ens-legend .ens-hint {
+    display: none;
+  }
+  /* Kartenbereiche (TAWES, LAWIS, Klima): Titel als schmaler Streifen oben über die volle
+     Breite, Rangliste/Suche darunter — der mittige Titelkasten lag über dem Knopf und brach
+     auf vier Zeilen um */
+  .atmap-headline {
+    left: 6px;
+    right: 6px;
+    top: 6px;
+    transform: none;
+    max-width: none;
+    padding: 3px 8px;
+  }
+  .atmap-headline-main {
+    font-size: 14.5px;
+  }
+  .atmap-headline-sub {
+    display: none;
+  }
+  .atmap-tools {
+    top: 50px;
+    left: 6px;
+  }
+  .atmap-ask {
+    width: auto;
+    max-width: calc(100vw - 40px);
+  }
+  /* Rangliste und Stationsdetail über die volle Breite */
+  .atrank,
+  .atdetail,
+  .atdetail.lawis-card {
+    left: 6px;
+    right: 6px;
+    top: 6px;
+    width: auto;
+    max-height: calc(100% - 12px);
+  }
+  /* Satellit/Radar: die Statuszeile darf umbrechen */
+  .radar-sub {
+    white-space: normal;
+    min-width: 0;
+    flex: 1 1 100%;
+  }
+}
+
+/* --- Handy-Navigation: Menü hinter dem Logo (`PhoneNav`, nur unter 760 px gerendert) -------- */
+.phone-nav {
+  position: relative;
+  overflow: visible !important;
+  z-index: 60;
+}
+
+.phone-nav-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 10px 2px 0;
+  background: transparent;
+  border: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.phone-nav-toggle .appnav-brand {
+  padding: 5px 4px;
+}
+
+.phone-nav-current {
+  padding: 4px 10px;
+  font-size: 13px;
+  font-weight: 600;
+  border: 1px solid var(--nav, var(--border));
+  border-radius: 4px;
+  color: var(--nav, var(--ink));
+  background: color-mix(in srgb, var(--nav, #888) 14%, transparent);
+}
+
+.phone-nav-chev {
+  font-size: 13px;
+  color: var(--ink-secondary);
+}
+
+.phone-nav-menu {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  max-height: calc(100dvh - 60px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.6);
+}
+
+.phone-nav-home,
+.phone-nav-legal {
+  padding: 8px 10px;
+  text-align: left;
+  font-size: 14px;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.phone-nav-legal {
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+}
+
+.phone-nav-home.is-active {
+  border-color: #3fbf94;
+}
+
+.phone-nav-current.is-forecast,
+.phone-nav-group.is-forecast {
+  --nav: #3fbf94;
+}
+
+.phone-nav-current.is-imagery,
+.phone-nav-group.is-imagery {
+  --nav: #d59220;
+}
+
+.phone-nav-current.is-verify,
+.phone-nav-group.is-verify {
+  --nav: #e8776c;
+}
+
+.phone-nav-head {
+  margin-bottom: 6px;
+  padding-bottom: 3px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--nav);
+  border-bottom: 2px solid var(--nav);
+}
+
+.phone-nav-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.phone-nav-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 10px 4px 8px;
+  font-size: 12.5px;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--nav) 10%, var(--bg-control));
+  border: 1px solid transparent;
+  border-radius: 6px;
+}
+
+.phone-nav-item .nav-icon {
+  color: var(--nav);
+}
+
+.phone-nav-item span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.phone-nav-item.is-active {
+  border-color: var(--nav);
+  background: color-mix(in srgb, var(--nav) 24%, var(--bg-control));
+}

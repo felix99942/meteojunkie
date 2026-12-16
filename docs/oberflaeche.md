@@ -220,3 +220,36 @@ schwingt weich, nie zappelig. Nur mit echtem Modellfeld — das Ersatzfeld
 ist keine Vorhersage. Lokal fehlt `public/nwp/ecmwf-ifs`; geprüft per
 Playwright-Umleitung auf den lokalen `ecmwf-hres`-Lauf (dessen `meta.json`
 heißt intern `ecmwf-hres` und muss dafür umbenannt werden).
+
+## Handy-Ansicht der übrigen Bereiche (2026-12-16)
+
+Bestandsaufnahme aller Bereiche bei 390 × 844 px: **Ensemble (1.093 px) und Soundings (1.035 px)
+waren breiter als der Bildschirm**, Satellit um 18 px. Ursache war die obere Leiste (`TopBar`):
+Preset-Leiste (446 px), Layoutwahl und API-Zähler in einer Zeile, dazu der Zeitschieber mit
+190 px fester Zeitbreite und der Maus-Hinweis im Ensemble. Behoben im letzten
+`@media (max-width: 760px)`-Block von `index.css`:
+- obere Leiste bricht um; Titel, API-Zähler und Layoutwahl sind auf dem Handy weg. Dafür zeigt
+  das Handy IMMER EIN Panel (`useVisiblePanels`, `PanelGrid`) — ein vom Desktop mitgebrachtes
+  4er-Raster wäre sonst ohne Ausweg.
+- Zeitschieber: Knöpfe und Zeit oben, Regler darunter über die volle Breite.
+- Soundings: Bereich scrollt, Skew-T mindestens 620 px hoch, Karte 190 px, Kennzahlentabelle
+  beim Öffnen zu (vorher blieben dem Diagramm ~200 px). **Offen:** Moduswahl, Legende und
+  θe/Hodograf liegen weiter als Schicht über dem Diagramm.
+- Kartenbereiche (TAWES, LAWIS, Klima): Titel als schmaler Streifen oben über die volle Breite
+  ohne Unterzeile, Suche/Rangliste darunter, Rangliste und Stationsdetail volle Breite.
+Desktop per Pixelvergleich bei Pixeldichte 1 gegen den vorigen Commit geprüft: identisch bis
+auf Logo-Animation und Uhrzeit (weichen auch zwischen zwei Aufnahmen desselben Stands ab).
+**Noch offen:** Ebenenauswahl der Modellkarten deckt die halbe Karte ab, Erklärkasten des
+Satelliten groß, Radar-Legende hoch.
+- **Navigation auf dem Handy: Menü hinter dem Logo** (`PhoneNav` in `AppNav.tsx`, auf Wunsch).
+  Die seitlich wischbare Reihe zeigte immer nur zwei, drei Einträge, der Rest lag unsichtbar
+  rechts. Jetzt: Logo + aktueller Bereich (in Gruppenfarbe) + ▾; ein Tipp klappt ein Menü über
+  die volle Breite auf — Startseite, je Gruppe Symbolkacheln (drei je Reihe, `NavIcon` wie auf
+  der Startseite), Impressum. Schließt bei Auswahl, Tipp daneben, Esc. Gerendert nur unter
+  760 px (`useIsPhone`), der Desktop rendert die alte Leiste unverändert.
+- **Startseite am Handy:** Schriftzug „meteojunkie" in EINER Zeile (`nowrap`, `clamp(28px, 11vw,
+  46px)`) — das „ie" mit der Mütze brach vorher in die zweite Zeile.
+- **Modellkarten am Handy nur als Globus** (auf Wunsch): `ModelMapsSection` zeigt unter 760 px
+  immer `GlobePanel`, der Umschalter Globusansicht/4/6 Panels (`.globe-mode-seg`) ist aus. Die
+  gespeicherte Wahl bleibt für den Desktop. Achtung: `.globe-seg` tragen auch die Ausschnitte
+  (Globus/Europa/…) und die Nachrichtenreiter — nie die ganze Klasse ausblenden.

@@ -11,12 +11,14 @@
 // damit die Reihe auch ohne Farbunterscheidung benutzbar bleibt. Links das
 // Logo, es führt zur Startseite.
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { BrandName } from './BrandName'
 import { buildLabel, buildTitle } from '../config/build'
 import { AVIATION_NAV_ENABLED, POINT_FORECASTS_ENABLED } from '../config/features'
 import { NAV_GROUPS, visibleNavTabs, type NavGroup } from '../config/navigation'
 import { useAppView } from '../state/appView'
+import { useIsPhone } from '../lib/useIsPhone'
+import { NavIcon } from './NavIcon'
 
 /** Beschriftung der aufklappbaren Gruppenknöpfe (Gruppen mit mehr als einem Bereich). */
 const GROUP_LABELS = Object.fromEntries(NAV_GROUPS.map((g) => [g.key, g.label])) as Record<NavGroup, string>
@@ -35,6 +37,7 @@ export function AppNav() {
    * und Vertikalprofil teilen seine Panel-Configs (siehe `config/features.ts`).
    */
   const tabs = visibleNavTabs({ pointForecasts: POINT_FORECASTS_ENABLED, aviation: AVIATION_NAV_ENABLED })
+  const phone = useIsPhone()
 
   /**
    * AUFKLAPPEN beim Überfahren UND per Klick/Tipp, ZUKLAPPEN NUR per Klick auf
@@ -95,6 +98,7 @@ export function AppNav() {
       {t.label}
     </button>
   )
+  if (phone) return <PhoneNav groups={groups} />
   return (
     <nav className="appnav">
       <button
@@ -143,6 +147,83 @@ export function AppNav() {
             </span>
           </span>
         ),
+      )}
+    </nav>
+  )
+}
+
+/**
+ * HANDY (seit 2026-12-16, auf Wunsch): statt der seitlich wischbaren Reihe ein Menü hinter dem
+ * Logo. Neben dem Logo steht der aktuelle Bereich, ein Tipp klappt alle Bereiche als
+ * Symbolkacheln je Gruppe auf (wie die Startseite) — die wischbare Reihe zeigte immer nur zwei,
+ * drei Einträge, der Rest lag unsichtbar rechts. Schließt bei Auswahl, Tipp daneben und Esc.
+ */
+function PhoneNav({ groups }: { groups: { key: NavGroup; tabs: ReturnType<typeof visibleNavTabs> }[] }) {
+  const view = useAppView((s) => s.view)
+  const setView = useAppView((s) => s.setView)
+  const [open, setOpen] = useState(false)
+  const rootRef = useRef<HTMLElement>(null)
+  const current = groups.flatMap((g) => g.tabs).find((t) => t.id === view)
+
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: PointerEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('pointerdown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+
+  const go = (v: Parameters<typeof setView>[0]) => {
+    setOpen(false)
+    setView(v)
+  }
+  return (
+    <nav className="appnav phone-nav" ref={rootRef}>
+      <button type="button" className="phone-nav-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <span className="appnav-brand">
+          <BrandName />
+        </span>
+        {current && <span className={`phone-nav-current is-${current.group}`}>{current.label}</span>}
+        <span className="phone-nav-chev" aria-hidden="true">
+          {open ? '▴' : '▾'}
+        </span>
+      </button>
+      {open && (
+        <div className="phone-nav-menu" role="menu">
+          <button type="button" className={`phone-nav-home${view === 'home' ? ' is-active' : ''}`} onClick={() => go('home')}>
+            Startseite
+          </button>
+          {groups.map((g) => (
+            <div key={g.key} className={`phone-nav-group is-${g.key}`}>
+              <div className="phone-nav-head">{GROUP_LABELS[g.key]}</div>
+              <div className="phone-nav-tiles">
+                {g.tabs.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    role="menuitem"
+                    className={`phone-nav-item${view === t.id ? ' is-active' : ''}`}
+                    onClick={() => go(t.id)}
+                  >
+                    <NavIcon view={t.id} size={24} />
+                    <span>{t.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+          <button type="button" className="phone-nav-legal" onClick={() => go('impressum')}>
+            Impressum · Datenschutz
+          </button>
+        </div>
       )}
     </nav>
   )

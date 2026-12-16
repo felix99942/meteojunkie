@@ -27,6 +27,7 @@
 // ausgeblendete Panels rendern nicht und fetchen deshalb nichts
 // (SPEC §1 — API-Sparsamkeit).
 
+import { useIsPhone } from '../lib/useIsPhone'
 import { registerResume, takeResume } from '../lib/resume'
 import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
@@ -540,7 +541,10 @@ export const useWorkbench = create<WorkbenchStore>((set) => ({
 export function useVisiblePanels(): number[] {
   const view = useAppView((s) => s.view)
   const section = isPanelSection(view) ? view : 'workbench'
-  return useWorkbench(useShallow((s) => visiblePanelIndices(s.layouts[section])))
+  const phone = useIsPhone()
+  // Handy: immer EIN Panel — die Layoutwahl ist dort ausgeblendet, ein vom Desktop
+  // mitgebrachtes 4er-Raster wäre sonst unbedienbar klein und ohne Ausweg
+  return useWorkbench(useShallow((s) => visiblePanelIndices(phone ? 1 : s.layouts[section])))
 }
 
 /**

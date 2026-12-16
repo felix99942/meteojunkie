@@ -4,6 +4,7 @@
 // fürs Bezugsmodell — der gehobene Parzellenweg mit CAPE (rot) / CIN (blau).
 // Darunter eine Vergleichstabelle der Kennzahlen (Parameter × Modell).
 
+import { PHONE_QUERY } from '../lib/useIsPhone'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { seriesKey } from '../lib/dataKey'
 import { useProfiles, useSonde, useSondeIndex } from '../api/queries'
@@ -245,7 +246,8 @@ export function SkewTPanel({ panel }: { panel: PanelConfig }) {
   // Kennzahlen sind standardmässig SICHTBAR: sie sind der Grund, warum man
   // ein Sounding aufschlägt, und seit die Grenze zur Karte ziehbar ist, hat
   // das Diagramm den Platz dafür. Ausblenden bleibt möglich.
-  const [showParams, setShowParams] = useState(true)
+  // Handy: zu — die Tabelle läge sonst über dem halben Diagramm
+  const [showParams, setShowParams] = useState(() => !window.matchMedia(PHONE_QUERY).matches)
   /**
    * Ausschnitt (Mausrad am Zeiger, Ziehen verschiebt, Doppelklick zurück).
    * Bleibt beim Zeit- und Ortswechsel stehen: man zoomt auf eine Schicht, um
