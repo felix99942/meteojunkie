@@ -141,9 +141,10 @@ export function LawisPanel() {
                 </span>
               )}
               {failed.length > 0 && (
-                <span className="atclima-stale" title={failed.map(([k, v]) => `${k}: ${v}`).join('\n')}>
+                <span className="label-muted lawis-missing" title={failed.map(([k, v]) => `${k}: ${v}`).join('\n')}>
                   {' '}
-                  ⚠ {failed.length} Quelle(n) gerade nicht erreichbar
+                  · noch nicht verfügbar:{' '}
+                  {failed.map(([k]) => (LAWIS_SOURCES.find((x) => x.id === k)?.label ?? k).replace(/^LWD /, '')).join(', ')}
                 </span>
               )}
             </>

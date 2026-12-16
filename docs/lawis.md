@@ -49,3 +49,31 @@
     die Daten. Kontakt laut LINEA: lawine@salzburg.gv.at.
   Auf data.gv.at hat KEIN Land außer Tirol einen Datensatz mit Stationsdaten (die Treffer
   „Lawinenwarndienst NÖ" sind IFG-Vertragsunterlagen).
+- **VERLAUFSDIAGRAMME, bisher nur TIROL** (seit 2026-12-16, auf Wunsch): Klick auf eine Station
+  zeigt unter den aktuellen Werten Schneehöhe, Temperatur (Luft, Taupunkt, Schneeoberfläche),
+  Wind mit Richtung, Feuchte und Niederschlag je Messintervall. Quelle ist die SMET-Datei JE
+  STATION (`wiski.tirol.gv.at/lawine/grafiken/smet/{woche|winter}/<Kennung>.smet.gz`, gemessen:
+  alle 219 Tiroler Stationen, LWD-Nummer wie HD-UUID, CORS `*`). Umschalter „7 Tage" (~17 KB)
+  und „1 Jahr" (~0,9 MB, 52.000 Zeilen; der Name „winter" täuscht, es sind gleitende 365 Tage).
+  **Der BROWSER lädt sie erst beim Klick**, nicht der Worker: eine Datei je angeklickter Station
+  statt 440 je Cron-Lauf, und vom Anschluss des Besuchers aus. Der Server liefert ROHES gzip als
+  `application/x-gzip` ohne `Content-Encoding` — `loadLawisSeries` entpackt selbst
+  (`DecompressionStream`), erkennt aber auch schon entpackte Antworten an den Magic Bytes.
+  Parser `config/smet.ts` (mit Tests) liest die Feldreihenfolge aus dem Kopf, rechnet SI in
+  Anzeigeeinheiten und verwirft −777 und Unplausibles. Freigeschaltet je Quelle über
+  `LawisSource.series`; für die lawinen.at-Länder erst nach geklärter Lizenz (dieselben Dateien
+  lägen dort unter `lawinen.at/smet/<land>/`, ungeprüft). Daten ungeprüft: die Tiroler
+  Schneehöhen zeigen im Sommer teils 10–20 cm (Bewuchs unter dem Pegel).
+  **Vergrößern und Zoom** (auf Wunsch — im Jahresdiagramm sah man in der kleinen Karte fast
+  nichts): ⛶ legt die Stationskarte über die ganze Karte und macht die Diagramme 170 px hoch;
+  waagrechtes Ziehen zoomt ALLE Diagramme gemeinsam, Doppelklick oder „ganzer Zeitraum" setzt
+  zurück. Dafür hat `ChartRow` die optionale Angabe `zoom` (Bereich gehört dem Aufrufer, damit der
+  Stapel gemeinsam zoomt; ohne die Angabe bleibt Ziehen aus wie überall sonst).
+  **Werte am Mauszeiger** wie im Meteogramm (`readoutTime`/`onHoverTime`, Zeitpunkt in der
+  obersten Zeile). Der `readoutPlugin` rechnete den Index aus einem GLEICHMÄSSIGEN Raster; die
+  SMET-Reihen haben Lücken, deshalb sucht er jetzt den nächsten Termin, wenn der gerechnete nicht
+  passt (bei regelmäßigen Rastern unverändert).
+  **Hinweis „noch nicht verfügbar"** (grau, klein, auf Wunsch): in der Kopfzeile die Länder, deren
+  Liste gerade fehlt (live seit dem Start: lawinen.at weist den Cloudflare-Worker mit HTTP 403 ab,
+  vom Laptop aus nicht — bewusst NICHT umgangen), in der Stationskarte der übrigen Länder
+  „Verlauf: Daten noch nicht verfügbar".

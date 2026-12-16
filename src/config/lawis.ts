@@ -81,7 +81,15 @@ export interface LawisSource {
   home: string
   /** Lizenz, soweit geklärt */
   license?: { name: string; url: string }
+  /**
+   * Zeitreihe je Station als SMET-Datei (`config/smet.ts`), geladen erst beim Klick vom Browser
+   * aus. Nur, wo die Lizenz geklärt ist und der Server CORS erlaubt. `key` = Kennung ohne Präfix.
+   */
+  series?: (key: string, span: LawisSpan) => string
 }
+
+/** Zeitraum der Verlaufsdiagramme: die Wochendatei (~17 KB) oder das ganze Jahr (~0,9 MB) */
+export type LawisSpan = 'woche' | 'winter'
 
 /**
  * Österreich, ohne GeoSphere (= TAWES) und ohne ÖBB. Die lawinen.at-Listen für Tirol und
@@ -96,6 +104,8 @@ export const LAWIS_SOURCES: LawisSource[] = [
     units: 'ogd',
     home: 'https://www.data.gv.at/katalog/dataset/wetterstationsdaten-tirol',
     license: { name: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/deed.de' },
+    // gemessen 2026-12-16: für alle 219 Stationen (LWD-Nummer bzw. HD-UUID), CORS *, rohes gzip
+    series: (key, span) => `https://wiski.tirol.gv.at/lawine/grafiken/smet/${span}/${key}.smet.gz`,
   },
   {
     id: 'sbg',

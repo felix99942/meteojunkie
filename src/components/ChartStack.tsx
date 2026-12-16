@@ -723,10 +723,22 @@ function readoutPlugin(
         if (t == null) return
         const xs = u.data[0]
         if (xs.length < 2) return
-        // Gleichmäßiges Stundenraster → Index direkt rechnen statt suchen.
+        // Gleichmäßiges Raster → Index direkt rechnen. Trifft das nicht (Messreihen mit
+        // Lücken, z. B. SMET der Lawinenstationen), den nächsten Termin suchen.
+        const ts = t / 1000
         const stepSec = xs[1] - xs[0]
-        const idx = Math.round((t / 1000 - xs[0]) / stepSec)
-        if (idx < 0 || idx >= xs.length) return
+        let idx = Math.round((ts - xs[0]) / stepSec)
+        if (!(idx >= 0 && idx < xs.length && Math.abs(xs[idx] - ts) <= stepSec / 2)) {
+          if (ts < xs[0] - stepSec || ts > xs[xs.length - 1] + stepSec) return
+          let lo = 0
+          let hi = xs.length - 1
+          while (hi - lo > 1) {
+            const mid = (lo + hi) >> 1
+            if (xs[mid] <= ts) lo = mid
+            else hi = mid
+          }
+          idx = ts - xs[lo] <= xs[hi] - ts ? lo : hi
+        }
         const x = u.valToPos(xs[idx], 'x', true)
         if (!Number.isFinite(x)) return
 
@@ -1038,6 +1050,7 @@ export function ChartRow({
   onHoverTime,
   syncKey,
   height = 88,
+  zoom,
 }: {
   xs: number[]
   chart: ChartDef
@@ -1088,8 +1101,17 @@ export function ChartRow({
    * Element selbst, sonst kann CSS die Zeile nicht mehr strecken.
    */
   height?: number
+  /**
+   * Zoom per Ziehen (waagrecht), Doppelklick setzt zurück. Der Bereich gehört dem AUFRUFER,
+   * damit alle Zeilen eines Stapels gemeinsam zoomen; `range` in Sekunden, `null` = alles.
+   * Ohne die Angabe bleibt Ziehen aus wie bisher.
+   */
+  zoom?: { range: [number, number] | null; onChange: (r: [number, number] | null) => void }
 }) {
   const ref = useRef<HTMLDivElement>(null)
+  const zoomRef = useRef(zoom)
+  zoomRef.current = zoom
+  const zoomable = zoom != null
   const plotRef = useRef<uPlot | null>(null)
   // Marker über ein Ref führen: sonst würde jede Schieberbewegung den Plot neu
   // aufbauen, statt ihn nur neu zu zeichnen.
@@ -1159,6 +1181,17 @@ export function ChartRow({
       tzDate: (ts) => uPlot.tzDate(new Date(ts * 1000), tz),
       legend: { show: false },
       hooks: {
+        // Gezogene Auswahl → Bereich nach oben melden (der Aufrufer setzt ihn für alle Zeilen)
+        setSelect: [
+          (u: uPlot) => {
+            const z = zoomRef.current
+            if (!z || u.select.width < 5) return
+            const a = u.posToVal(u.select.left, 'x')
+            const b = u.posToVal(u.select.left + u.select.width, 'x')
+            u.setSelect({ left: 0, top: 0, width: 0, height: 0 }, false)
+            z.onChange([a, b])
+          },
+        ],
         // Meldet die überfahrene Stunde nach oben; entprellt wird dort, weil
         // der Zeitpunkt für den ganzen Stapel gilt.
         setCursor: [
@@ -1175,7 +1208,7 @@ export function ChartRow({
         // Cursorlinie — sie schnitte durch die Symbole.
         x: chart.hideCursor !== true,
         y: false,
-        drag: { x: false, y: false, setScale: false },
+        drag: { x: zoomable, y: false, setScale: false },
         ...(syncKey ? { sync: { key: syncKey, setSeries: false } } : {}),
       },
       plugins: [
@@ -1370,6 +1403,10 @@ export function ChartRow({
     const data =
       lanes || symbols ? [xs, placeholder] : [xs, ...chart.curves.map((s) => s.values)]
     const u = new uPlot(opts, data as uPlot.AlignedData, el)
+    const r0 = zoomRef.current?.range
+    if (r0) u.setScale('x', { min: r0[0], max: r0[1] })
+    const onDbl = () => zoomRef.current?.onChange(null)
+    if (zoomable) el.addEventListener('dblclick', onDbl)
     plotRef.current = u
     /**
      * Größenänderungen NUR weitergeben, wenn sich die gerundete Größe
@@ -1404,13 +1441,24 @@ export function ChartRow({
     })
     ro.observe(el)
     return () => {
+      el.removeEventListener('dblclick', onDbl)
       if (pending) cancelAnimationFrame(pending)
       ro.disconnect()
       u.destroy()
       plotRef.current = null
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [xs, chart, tz, syncKey, height, axisFmt, formatTick, xSpace, dayRow, dayGrid])
+  }, [xs, chart, tz, syncKey, height, axisFmt, formatTick, xSpace, dayRow, dayGrid, zoomable])
+
+  // Zoombereich ändern, ohne den Plot neu zu bauen
+  const zMin = zoom?.range?.[0]
+  const zMax = zoom?.range?.[1]
+  useEffect(() => {
+    const u = plotRef.current
+    if (!u || !zoomable) return
+    if (zMin != null && zMax != null) u.setScale('x', { min: zMin, max: zMax })
+    else if (xs.length) u.setScale('x', { min: xs[0], max: xs[xs.length - 1] })
+  }, [zMin, zMax, zoomable, xs])
 
   return <div className="atfc-plot" ref={ref} />
 }
