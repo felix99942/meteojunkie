@@ -1097,7 +1097,9 @@ Signifikantes Wetter). Die Temperaturrampen tragen zusätzlich `TEMP_VIVID`.
 0,88, Reltop 0,95. Gedämpft hat die Schummerung ÜBER der Fläche (Licht weiß 35 %
 → pastellig, Schatten schwarz 70 % → oliv; in Österreich fast überall Gebirge)
 und das Abdunkeln jedes zweiten 1-K-Bands. Jetzt Licht 10 %, Schatten 45 %
-(`addTopoLayer`), `TEMP_SHADE` 0,1 → 0,05. **Heller Untergrund nur für die
+(`addTopoLayer`). `TEMP_SHADE` 0,1 → 0,05 war mitgeplant und ist ZURÜCK auf 0,1:
+der Test „trennt jedes 1-K-Band sichtbar" verlangt RGB-Abstand > 15, 0,05 gab 8, erst
+~0,1 reicht. **Heller Untergrund nur für die
 Wolkenschichten** (`LIGHT_BASE_VARS`/`setBaseTone` in `render/basemap.ts`, Globus
 und Panels): sie decken höchstens 80 % und wurden auf `#131418` trüb. Für deckende
 Felder ist der Hintergrund egal — „alles hell" wäre wirkungslos gewesen.

@@ -150,8 +150,13 @@ npm run preview   # gebautes dist/ servieren
   (`layout`, optionales Feld — ältere Presets laden als 6er). Beim Laden wird
   panel-weise validiert: Fehlendes wird nie still ersetzt, sondern als
   `presetWarning` im Panel angezeigt; ein ungültiges Panel bricht das Laden
-  nicht ab. UI: `PresetBar` in der TopBar (Speichern mit Standort-Haken,
-  Überschreiben/Umbenennen/Löschen mit Rückfrage, „geändert“-Markierung).
+  nicht ab. UI: `PresetBar` in der TopBar, seit 2026-12-16 so schlicht wie die
+  Modellkarten-Presets: Auswahl lädt, Name + Speichern (gleicher Name =
+  überschreiben nach Rückfrage), Löschen, Export (alle eigenen als JSON),
+  Import. Ort wird nicht mitgespeichert, Umbenennen/„geändert“ entfallen.
+  **Je Bereich getrennt** (`Preset.section`, `presetSection`): Ensemble,
+  Soundings und Punktprognosen sehen nur ihre eigenen; ältere Presets ohne
+  Angabe gehören zu den Punktprognosen, Export/Import gelten je Bereich.
 - `src/state/apiUsage.ts` — Session-Zähler für verbrauchte API-Locations
   (getrennt nach Gitter/Meteogramm, Reset für Einzelmessungen), zentral in
   `apiGet()` gepflegt; Cache-Treffer und Mock zählen nicht. Anzeige + Tooltip

@@ -1,121 +1,94 @@
-// Preset-Verwaltung in der TopBar: Dropdown + Speichern (mit Namensabfrage
-// und „Standort mitspeichern“-Haken), Überschreiben/Umbenennen/Löschen mit
-// Rückfrage, Export (einzeln/Sammlung) und Import mit Strukturvalidierung.
+// Preset-Verwaltung in der TopBar (Ensemble, Soundings, Punktprognosen) — je
+// Bereich getrennt (`Preset.section`).
+// Seit 2026-12-16 auf Wunsch so schlicht wie die Presets der Modellkarten
+// (`GlobeMultiPanel`): Auswahl lädt, Name + „Speichern" (gleicher Name =
+// überschreiben nach Rückfrage), „Löschen" für das gewählte, „Export" lädt alle
+// eigenen als JSON herunter, „Import" nimmt eine solche Datei (oder ein einzelnes
+// Preset) mit Strukturprüfung. Entfallen: Neuladen ↺, „geändert"-Markierung,
+// Umbenennen, Einzel-Export und der Haken „Standort mitspeichern" (der Ort wird
+// nicht gespeichert — wie bisher die Vorgabe).
 
 import { useRef, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
-import {
-  applyPreset,
-  createPresetFromState,
-  exportAllPresets,
-  exportPreset,
-  isPresetDirty,
-  usePresets,
-} from '../state/presets'
-import { useWorkbench } from '../state/workbench'
+import { activePanelSection, useAppView } from '../state/appView'
+import { applyPreset, createPresetFromState, exportAllPresets, presetSection, usePresets } from '../state/presets'
 
 export function PresetBar() {
-  const presets = usePresets((s) => s.presets)
-  const activePresetId = usePresets((s) => s.activePresetId)
+  // Nur die Presets DIESES Bereichs (2026-12-16): sonst stand im Ensemble ein
+  // Preset der Punktprognosen zur Wahl
+  useAppView((s) => s.view) // neu rendern beim Bereichswechsel
+  const section = activePanelSection()
+  const all = usePresets((s) => s.presets)
+  const presets = all.filter((p) => p.builtin || presetSection(p) === section)
+  const storedActiveId = usePresets((s) => s.activePresetId)
+  const activePresetId = presets.some((p) => p.id === storedActiveId) ? storedActiveId : null
   const addPreset = usePresets((s) => s.addPreset)
   const overwritePreset = usePresets((s) => s.overwritePreset)
-  const renamePreset = usePresets((s) => s.renamePreset)
   const deletePreset = usePresets((s) => s.deletePreset)
   const setActivePresetId = usePresets((s) => s.setActivePresetId)
   const importPresets = usePresets((s) => s.importPresets)
 
-  // Für die „geändert“-Markierung alle preset-relevanten Teile abonnieren
-  // (bewusst ohne cursorTime — der Play-Modus soll hier keine Renders treiben)
-  const relevant = useWorkbench(
-    useShallow((s) => ({
-      domain: s.domain,
-      panels: s.panels,
-      parSyncSource: s.parSyncSource,
-      lockedLocation: s.lockedLocation,
-      sharedModels: s.sharedModels,
-      sharedModelSlots: s.sharedModelSlots,
-      sharedMapModel: s.sharedMapModel,
-    })),
-  )
-
-  const domainLabel = relevant.domain.label
+  const [name, setName] = useState('')
+  const fileRef = useRef<HTMLInputElement>(null)
   const active = presets.find((p) => p.id === activePresetId) ?? null
-  // `relevant` ist nur als Render-Trigger abonniert — der Vergleich selbst
-  // liest den Store direkt; Neuberechnung pro Render ist billig (~KB stringify)
-  const dirty = active !== null && isPresetDirty(active)
+  const own = presets.filter((p) => !p.builtin)
 
-  const [saveName, setSaveName] = useState('')
-  const [saveLocation, setSaveLocation] = useState(false)
-  const saveDetailsRef = useRef<HTMLDetailsElement>(null)
-  const fileInputRef = useRef<HTMLInputElement>(null)
-
-  const defaultName = `${domainLabel} · ${new Date().toLocaleDateString('de-DE')}`
-
-  function submitSave(e: React.FormEvent) {
-    e.preventDefault()
-    const name = saveName.trim() || defaultName
-    addPreset(createPresetFromState(name, saveLocation))
-    setSaveName('')
-    if (saveDetailsRef.current) saveDetailsRef.current.open = false
-  }
-
-  function onSelect(id: string) {
-    if (!id) {
-      setActivePresetId(null)
-      return
-    }
+  function load(id: string) {
     const preset = presets.find((p) => p.id === id)
     if (!preset) return
     applyPreset(preset)
     setActivePresetId(id)
+    setName(preset.builtin ? '' : preset.name)
   }
 
-  // Das Dropdown ist controlled — die erneute Anwahl des bereits aktiven
-  // Presets feuert kein change-Event. Der Laden-Button wendet deshalb das
-  // gewählte Preset IMMER an (auch zum Verwerfen von „geändert“).
-  function onReload() {
-    if (active) applyPreset(active)
-  }
-
-  function onOverwrite() {
-    if (!active || active.builtin) return
-    if (confirm(`Preset „${active.name}“ mit dem aktuellen Zustand überschreiben?`)) {
-      overwritePreset(active.id)
+  function save() {
+    const n = name.trim()
+    if (!n) return
+    const same = presets.find((p) => p.name === n)
+    if (same?.builtin) {
+      alert(`„${n}" ist ein festes Preset — bitte einen anderen Namen wählen.`)
+      return
+    }
+    if (same) {
+      if (!confirm(`Preset „${n}" überschreiben?`)) return
+      overwritePreset(same.id)
+      setActivePresetId(same.id)
+    } else {
+      addPreset(createPresetFromState(n, false))
     }
   }
 
-  function onRename() {
-    if (!active || active.builtin) return
-    const name = prompt('Neuer Name:', active.name)
-    if (name?.trim()) renamePreset(active.id, name.trim())
-  }
-
-  function onDelete() {
-    if (!active || active.builtin) return
-    if (confirm(`Preset „${active.name}“ löschen?`)) deletePreset(active.id)
+  function remove() {
+    if (!active || active.builtin || !confirm(`Preset „${active.name}" löschen?`)) return
+    deletePreset(active.id)
+    setName('')
   }
 
   async function onImportFile(file: File) {
     try {
-      const result = importPresets(JSON.parse(await file.text()))
-      const parts = [`${result.imported} Preset(s) importiert`]
-      if (result.errors.length > 0) parts.push(`übersprungen: ${result.errors.join('; ')}`)
-      alert(parts.join(' — '))
+      const result = importPresets(JSON.parse(await file.text()), section)
+      if (result.imported === 0) {
+        alert('Import fehlgeschlagen: die Datei enthält keine Presets.' + (result.errors.length ? `\n\n${result.errors.join('\n')}` : ''))
+      } else if (result.errors.length) {
+        alert(`${result.imported} Preset(s) importiert, übersprungen:\n${result.errors.join('\n')}`)
+      }
     } catch {
-      alert('Import fehlgeschlagen: Datei ist kein gültiges JSON.')
+      alert('Import fehlgeschlagen: die Datei ist kein gültiges JSON.')
     }
   }
 
-  const canModify = active !== null && !active.builtin
-
   return (
-    <div className="preset-bar">
+    <span className="preset-bar" role="group" aria-label="Presets">
       <select
         value={activePresetId ?? ''}
-        onChange={(e) => onSelect(e.target.value)}
-        title="Gespeicherte Presets — Auswahl lädt das Preset"
+        title="Gespeicherte Einstellung laden: Panels, Modelle, Größen, Layout und Kopplung"
+        onChange={(e) => {
+          load(e.target.value)
+          e.currentTarget.blur()
+        }}
       >
-        <option value="">— Preset —</option>
+        <option value="" disabled>
+          {presets.length ? 'Preset laden …' : 'keine Presets'}
+        </option>
         {presets.map((p) => (
           <option key={p.id} value={p.id}>
             {p.builtin ? '★ ' : ''}
@@ -123,71 +96,44 @@ export function PresetBar() {
           </option>
         ))}
       </select>
+      <input
+        type="text"
+        value={name}
+        placeholder="Name"
+        maxLength={40}
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => e.key === 'Enter' && save()}
+      />
+      <button type="button" onClick={save} disabled={!name.trim()} title="Aktuelle Einstellung unter diesem Namen speichern">
+        Speichern
+      </button>
+      {active && !active.builtin && (
+        <button type="button" onClick={remove} title={`Preset „${active.name}" löschen`}>
+          Löschen
+        </button>
+      )}
       <button
         type="button"
-        disabled={!active}
-        onClick={onReload}
-        title="Gewähltes Preset laden bzw. auf den gespeicherten Stand zurücksetzen"
+        onClick={() => exportAllPresets(section)}
+        disabled={!own.length}
+        title="Alle eigenen Presets dieses Bereichs als JSON-Datei herunterladen — zum Sichern oder für einen anderen Rechner"
       >
-        ↺
+        Export
       </button>
-      {active && dirty && (
-        <span className="preset-dirty" title="Aktueller Zustand weicht vom gespeicherten Preset ab">
-          geändert
-        </span>
-      )}
-
-      <details className="preset-save" ref={saveDetailsRef}>
-        <summary title="Aktuellen Zustand als neues Preset speichern">＋</summary>
-        <form className="preset-save-form" onSubmit={submitSave}>
-          <input
-            type="text"
-            value={saveName}
-            placeholder={defaultName}
-            onChange={(e) => setSaveName(e.target.value)}
-            autoFocus
-          />
-          <label>
-            <input
-              type="checkbox"
-              checked={saveLocation}
-              onChange={(e) => setSaveLocation(e.target.checked)}
-            />
-            Standort mitspeichern
-          </label>
-          <button type="submit">Speichern</button>
-        </form>
-      </details>
-
-      <button type="button" disabled={!canModify} onClick={onOverwrite} title="Preset mit aktuellem Zustand überschreiben">
-        💾
-      </button>
-      <button type="button" disabled={!canModify} onClick={onRename} title="Preset umbenennen">
-        ✎
-      </button>
-      <button type="button" disabled={!canModify} onClick={onDelete} title="Preset löschen (builtin-Presets sind geschützt)">
-        🗑
-      </button>
-      <button type="button" disabled={!active} onClick={() => active && exportPreset(active)} title="Aktives Preset als JSON-Datei exportieren">
-        ⤓
-      </button>
-      <button type="button" onClick={exportAllPresets} title="Alle eigenen Presets als Sammlung exportieren">
-        ⤓⃰
-      </button>
-      <button type="button" onClick={() => fileInputRef.current?.click()} title="Presets aus JSON-Datei importieren (einzeln oder Sammlung)">
-        ⤒
+      <button type="button" onClick={() => fileRef.current?.click()} title="Presets aus einer exportierten JSON-Datei übernehmen">
+        Import
       </button>
       <input
-        ref={fileInputRef}
+        ref={fileRef}
         type="file"
         accept="application/json,.json"
-        style={{ display: 'none' }}
+        hidden
         onChange={(e) => {
-          const file = e.target.files?.[0]
-          if (file) void onImportFile(file)
+          const f = e.target.files?.[0]
           e.target.value = ''
+          if (f) void onImportFile(f)
         }}
       />
-    </div>
+    </span>
   )
 }

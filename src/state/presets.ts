@@ -22,7 +22,7 @@ import {
   ENSEMBLE_VARIABLES,
   type EnsembleAccumView,
 } from '../config/ensemble'
-import type { PanelSection } from './appView'
+import { activePanelSection, type PanelSection } from './appView'
 import {
   DEFAULT_LAYOUT,
   FIXED_PANEL_COUNT,
@@ -86,6 +86,18 @@ export interface Preset {
    */
   layout?: PanelLayout
   lockedLocation?: LatLon
+  /**
+   * Bereich, in dem das Preset gespeichert wurde (seit 2026-12-16, auf Wunsch):
+   * Ensemble, Soundings und Punktprognosen zeigen je nur ihre eigenen Presets.
+   * Ältere Presets ohne Angabe gehören zu den Punktprognosen (`presetSection`).
+   */
+  section?: PanelSection
+}
+
+const SECTIONS: readonly PanelSection[] = ['workbench', 'ensemble', 'profile']
+/** Bereich eines Presets; ohne (gültige) Angabe die Punktprognosen, wo alle älteren entstanden. */
+export function presetSection(p: Pick<Preset, 'section'>): PanelSection {
+  return p.section && SECTIONS.includes(p.section) ? p.section : 'workbench'
 }
 
 /** Mitgelieferte Wetterlagen-Vorlagen (SPEC §13) — hier ergänzen, nicht löschbar. */
@@ -176,6 +188,7 @@ export function createPresetFromState(name: string, includeLocation: boolean): P
     parSyncSource: s.parSyncSource,
     zoomSync: s.panels.some((p) => p.sync),
     layouts: { ...s.layouts },
+    section: activePanelSection(),
     ...(includeLocation && s.lockedLocation ? { lockedLocation: s.lockedLocation } : {}),
   }
 }
@@ -415,7 +428,8 @@ interface PresetStore {
   renamePreset: (id: string, name: string) => void
   deletePreset: (id: string) => void
   setActivePresetId: (id: string | null) => void
-  importPresets: (data: unknown) => ImportResult
+  /** `section`: Bereich für importierte Presets, die selbst keinen nennen */
+  importPresets: (data: unknown, section?: PanelSection) => ImportResult
 }
 
 export const usePresets = create<PresetStore>((set) => ({
@@ -435,6 +449,7 @@ export const usePresets = create<PresetStore>((set) => ({
       if (!existing || existing.builtin) return s
       const updated: Preset = {
         ...createPresetFromState(existing.name, existing.lockedLocation !== undefined),
+        section: presetSection(existing),
         id: existing.id,
         createdAt: existing.createdAt,
       }
@@ -467,7 +482,7 @@ export const usePresets = create<PresetStore>((set) => ({
 
   setActivePresetId: (activePresetId) => set({ activePresetId }),
 
-  importPresets: (data) => {
+  importPresets: (data, section) => {
     // Einzel-Preset, Array oder Sammlung { presets: [...] }
     const list: unknown[] = Array.isArray(data)
       ? data
@@ -484,7 +499,8 @@ export const usePresets = create<PresetStore>((set) => ({
         continue
       }
       // importierte Presets sind nie builtin (sonst unlöschbar)
-      valid.push({ ...(raw as Preset), builtin: false })
+      const q = raw as Preset
+      valid.push({ ...q, builtin: false, ...(section && !q.section ? { section } : {}) })
     }
 
     if (valid.length > 0) {
@@ -513,10 +529,11 @@ export function exportPreset(preset: Preset): void {
   download(`preset-${slug(preset.name)}.json`, JSON.stringify(preset, null, 2))
 }
 
-export function exportAllPresets(): void {
-  const presets = usePresets.getState().presets.filter((p) => !p.builtin)
+/** Alle eigenen Presets EINES Bereichs als Sammlung herunterladen. */
+export function exportAllPresets(section: PanelSection): void {
+  const presets = usePresets.getState().presets.filter((p) => !p.builtin && presetSection(p) === section)
   download(
-    'meteo-workbench-presets.json',
+    `meteojunkie-presets-${section}.json`,
     JSON.stringify({ schemaVersion: PRESET_SCHEMA_VERSION, presets }, null, 2),
   )
 }
