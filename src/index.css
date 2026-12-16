@@ -8098,3 +8098,340 @@ button:focus-visible {
 .location-gps.is-busy {
   opacity: 0.5;
 }
+
+/* Hochnebelmonitor (FogPanel) */
+.fog {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  flex: 1;
+  padding: 8px 12px;
+  overflow: auto;
+}
+
+.fog-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 16px;
+}
+
+.fog-head h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.fog-beta {
+  margin-left: 6px;
+  padding: 1px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  vertical-align: 3px;
+  color: #f0c04a;
+  border: 1px solid #f0c04a;
+  border-radius: 3px;
+}
+
+.fog-now {
+  margin-left: 8px;
+  padding: 1px 8px;
+  font-size: 12px;
+  color: var(--accent);
+  background: var(--bg-control);
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+}
+
+.fog-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px 6px;
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+.fog-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-left: 6px;
+  border-radius: 50%;
+}
+
+.fog-legend .is-fog { background: #8a9bb0; }
+.fog-legend .is-clear { background: #f0c04a; }
+.fog-legend .is-unclear { background: #555a62; }
+
+.fog-body {
+  display: grid;
+  grid-template-columns: minmax(240px, 320px) minmax(0, 640px);
+  gap: 16px;
+  align-items: start;
+}
+
+.fog-regions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fog-region {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 6px 10px;
+  text-align: left;
+  color: var(--ink);
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-left: 4px solid #555a62;
+  border-radius: 4px;
+}
+
+.fog-region.is-top,
+.fog-region.is-above { border-left-color: #8a9bb0; }
+.fog-region.is-none { border-left-color: #f0c04a; }
+.fog-region.is-cloud { border-left-color: #6b7380; }
+
+.fog-region.is-active {
+  border-color: var(--accent);
+  border-left-width: 4px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg-panel));
+}
+
+.fog-region-name {
+  font-weight: 600;
+  font-size: 13.5px;
+}
+
+.fog-region-est {
+  font-size: 13px;
+  color: var(--ink-secondary);
+}
+
+.fog-region-inv {
+  font-size: 12px;
+  color: #f0c04a;
+}
+
+.fog-detail h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+
+.fog-summary {
+  margin: 0 0 8px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-secondary);
+}
+
+.fog-summary strong {
+  color: var(--ink);
+}
+
+.fog-profile,
+.fog-timeline {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.fog-ridge { fill: none; stroke: #8a7a5a; stroke-width: 1.4; }
+.fog-topline { stroke: rgba(235, 240, 245, 0.7); stroke-dasharray: 5 4; }
+.fog-toplabel { fill: #eef2f6; font-size: 12px; font-weight: 600; paint-order: stroke; stroke: rgba(20, 24, 30, 0.7); stroke-width: 3px; }
+.fog-inlabel { fill: #1e2630; font-size: 12px; font-weight: 600; }
+.fog-sunlabel { fill: #f0c04a; font-size: 12px; font-weight: 600; paint-order: stroke; stroke: rgba(20, 24, 30, 0.7); stroke-width: 3px; }
+.fog-tlabel { font-size: 11px; font-weight: 600; paint-order: stroke; stroke: rgba(20, 24, 30, 0.75); stroke-width: 3px; }
+.fog-tlabel.is-fog { fill: #dde4ec; }
+.fog-tlabel.is-clear { fill: #f6d27a; }
+.fog-tlabel.is-unclear { fill: #a6abb3; }
+.fog-sun circle { fill: #f0c04a; }
+.fog-sun line { stroke: #f0c04a; stroke-width: 2; stroke-linecap: round; }
+.fog-grid { stroke: rgba(255, 255, 255, 0.07); }
+.fog-zero { stroke: #5a7fa8; stroke-dasharray: 4 3; }
+.fog-day { stroke: rgba(255, 255, 255, 0.18); }
+.fog-axis { fill: var(--ink-muted); font-size: 11px; }
+.fog-dot { stroke: #18191b; stroke-width: 1.2; }
+.fog-bar { fill: #8a9bb0; opacity: 0.75; }
+.fog-bar.is-above { fill: url(#fog-hatch); opacity: 1; }
+
+.fog-tl-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.fog-tl-legend i {
+  display: inline-block;
+  width: 12px;
+  height: 10px;
+  margin-right: 4px;
+  vertical-align: -1px;
+}
+
+.fog-tl-legend .is-bar { background: #8a9bb0; opacity: 0.75; }
+.fog-tl-legend .is-above {
+  background: repeating-linear-gradient(45deg, rgba(138, 155, 176, 0.6) 0 1.6px, rgba(138, 155, 176, 0.18) 1.6px 4px);
+}
+.fog-hit { fill: transparent; cursor: pointer; }
+.fog-col:hover .fog-hit { fill: rgba(255, 255, 255, 0.06); }
+.fog-cursor { fill: none; stroke: var(--accent); stroke-width: 1.5; pointer-events: none; }
+
+.fog-sub {
+  margin: 10px 0 4px;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.fog-empty {
+  font-size: 12.5px;
+  color: var(--ink-muted);
+}
+
+.fog-strip {
+  display: flex;
+  height: 22px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.fog-cell {
+  flex: 1 1 0;
+  background: #b8c4d2;
+}
+
+.fog-strip-axis {
+  position: relative;
+  height: 16px;
+  margin-bottom: 4px;
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.fog-strip-axis span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+.fog-station { cursor: pointer; }
+.fog-hitdot { fill: transparent; }
+.fog-dot.is-hover { stroke: #ffffff; stroke-width: 2; }
+.fog-name { fill: #e8ecf0; font-size: 11.5px; paint-order: stroke; stroke: rgba(20, 24, 30, 0.8); stroke-width: 3px; }
+
+.fog-info {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-height: 22px;
+  margin: 6px 0 2px;
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+}
+
+.fog-info.is-hint { color: var(--ink-muted); font-size: 12px; }
+.fog-info strong { color: var(--ink); }
+.fog-info i { flex: 0 0 auto; display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+
+.fog-where {
+  display: grid;
+  grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  margin-top: 6px;
+}
+
+.fog-map {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.fog-map-bg { fill: #1a1d21; }
+.fog-map-border polyline { fill: none; stroke: #c9ccd1; stroke-width: 1.3; }
+.fog-map-admin polyline { fill: none; stroke: #6c7076; stroke-width: 0.8; stroke-dasharray: 3 2; }
+.fog-map-city { fill: #e8ecf0; }
+.fog-map-label { fill: #e8ecf0; font-size: 11px; paint-order: stroke; stroke: #1a1d21; stroke-width: 3px; }
+.fog-map .fog-dot { cursor: pointer; }
+
+.fog-list {
+  max-height: 300px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.fog-list table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fog-list th {
+  position: sticky;
+  top: 0;
+  padding: 4px 6px;
+  font-weight: 400;
+  text-align: left;
+  color: var(--ink-muted);
+  background: var(--bg-panel);
+}
+
+.fog-list td {
+  padding: 2px 6px;
+  white-space: nowrap;
+  color: var(--ink-secondary);
+}
+
+.fog-list td:first-child { white-space: normal; }
+.fog-list td i { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 50%; }
+.fog-list tbody tr { cursor: pointer; }
+.fog-list tr.is-hover td { color: var(--ink); background: rgba(255, 255, 255, 0.07); }
+/* gestrichelt: hier verläuft die geschätzte Obergrenze */
+.fog-list tr.is-edge td { border-top: 1px dashed rgba(235, 240, 245, 0.5); }
+
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
+  .fog {
+    padding: 6px 8px;
+  }
+  .fog-body {
+    grid-template-columns: 1fr;
+  }
+  .fog-regions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .fog-where {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Bereich in Erprobung: kleines rotes „beta" rechts oben an der Beschriftung (navigation.ts `beta`) */
+.nav-beta {
+  margin-left: 1px;
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 0;
+  letter-spacing: 0.02em;
+  text-transform: lowercase;
+  color: #e5484d;
+  vertical-align: 6px;
+}

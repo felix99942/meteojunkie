@@ -33,6 +33,8 @@ export interface NavTab {
   group: NavGroup
   /** Kurztext auf der Kachel der Startseite */
   blurb: string
+  /** Noch in Erprobung: kleines rotes „beta" an der Beschriftung in der Leiste */
+  beta?: boolean
 }
 
 /**
@@ -100,6 +102,14 @@ export const NAV_TABS: NavTab[] = [
     title: 'Lawinenstationen Österreich: Schneehöhe, Neuschnee, Schneeoberfläche, Wind und Temperatur der Warndienst-Stationen im Gebirge, aktueller Stand',
     group: 'imagery',
     blurb: 'Die automatischen Stationen der Lawinenwarndienste — dort, wo der Schnee liegt.',
+  },
+  {
+    id: 'nebel',
+    label: 'Hochnebel',
+    title: 'Hochnebelmonitor: Nebelobergrenze und Inversion je Becken aus den Messstationen, Verlauf 72 h und Prognose der tiefen Wolken',
+    group: 'imagery',
+    beta: true,
+    blurb: 'Wo endet der Nebel? Obergrenze und Inversion je Becken aus den Messstationen, mit Verlauf und Prognose.',
   },
   {
     id: 'radar',

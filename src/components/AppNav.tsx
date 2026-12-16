@@ -96,6 +96,7 @@ export function AppNav() {
       onClick={() => setView(t.id)}
     >
       {t.label}
+      {t.beta && <sup className="nav-beta">beta</sup>}
     </button>
   )
   if (phone) return <PhoneNav groups={groups} />
@@ -133,7 +134,10 @@ export function AppNav() {
             >
               {GROUP_LABELS[g.key]}
               {g.key === activeGroup && activeTab && !isOpen(g.key) && (
-                <span className="appnav-cat-current">{activeTab.label}</span>
+                <span className="appnav-cat-current">
+                  {activeTab.label}
+                  {activeTab.beta && <sup className="nav-beta">beta</sup>}
+                </span>
               )}
               <span className="appnav-cat-chev" aria-hidden="true">
                 ›

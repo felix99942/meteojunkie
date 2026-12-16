@@ -54,6 +54,11 @@ export type AppView =
    */
   | 'lawis'
   /**
+   * Hochnebel (seit 2026-12-16, auf Wunsch): Nebelobergrenze und Inversion je Becken aus den
+   * TAWES-Stationen (`config/fog.ts`, `FogPanel`, docs/hochnebel.md).
+   */
+  | 'nebel'
+  /**
    * Verifikation: was wurde vorhergesagt, was ist eingetroffen. Eigener
    * Bereich, weil er als einziger BEIDE Welten der Seite zusammenbringt —
    * Open-Meteo-Modellläufe und gemessene GeoSphere-Stationswerte — und weil er
