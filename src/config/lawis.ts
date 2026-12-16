@@ -107,7 +107,15 @@ export const LAWIS_SOURCES: LawisSource[] = [
     license: { name: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/deed.de' },
   },
   { id: 'stm', label: 'LWD Steiermark', url: 'https://lawinen.at/smet/stm/stations_stm.geojson', units: 'si', home: 'https://lawinen.at' },
-  { id: 'ktn', label: 'LWD Kärnten', url: 'https://smet.hydrographie.info/stations_ktn_destiny.geojson', units: 'si', home: 'https://lawinenwarndienst.ktn.gv.at' },
+  {
+    id: 'ktn',
+    // Namensnennung im Wortlaut, den der LWD auf seiner Open-Data-Seite verlangt
+    label: 'Lawinenwarndienst Kärnten, Amt der Kärntner Landesregierung',
+    url: 'https://smet.hydrographie.info/stations_ktn_destiny.geojson',
+    units: 'si',
+    home: 'https://lawinenwarndienst.ktn.gv.at/info/opendata',
+    license: { name: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/deed.de' },
+  },
   { id: 'noe', label: 'LWD Niederösterreich', url: 'https://lawinen.at/smet/noe/stations_noe.geojson', units: 'si', home: 'https://lawinen.at' },
   { id: 'ooe', label: 'LWD Oberösterreich', url: 'https://lawinen.at/smet/ooe/stations_ooe.geojson', units: 'si', home: 'https://lawinen.at' },
   { id: 'vor', label: 'LWD Vorarlberg', url: 'https://lawinen.at/smet/vor/stations_vor.geojson', units: 'si', home: 'https://lawinen.at' },

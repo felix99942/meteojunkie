@@ -29,7 +29,23 @@
   den Modellkarten geliehen, damit gleiche Werte gleich aussehen. Klick auf eine Station: alle aktuellen Werte als Tabelle
   (`LawisStationCard`). Fällt eine Quelle aus, hält der Worker ihre Stationen aus dem letzten
   Stand (bis 3 h); antwortet keine, bleibt die Datei unberührt.
-  **LIZENZ** (Stand 2026-12-16): Tirol CC BY 4.0 (data.gv.at), Salzburg CC BY 4.0 LAUT AUSKUNFT an
-  den Betreiber der Seite (kein Katalogeintrag gefunden). Für Steiermark, NÖ, OÖ, Vorarlberg und
-  Kärnten keine Angabe gefunden — weder auf den Portalen noch auf data.gv.at. Die Quellenzeile nennt alle
-  Betreiber; vor einer Ausweitung (ÖBB, Bayern, Südtirol, Slowenien, SLF) klären.
+  **LIZENZ** (Stand 2026-12-16, alle Seiten selbst gelesen):
+  - **Tirol: CC BY 4.0**, data.gv.at „Wetterstationsdaten Tirol".
+  - **Kärnten: CC BY 4.0**, ausdrücklich für „produzierte Wetterstationsdaten"
+    (`lawinenwarndienst.ktn.gv.at/info/opendata`), Namensnennung „Daten bereitgestellt vom
+    Lawinenwarndienst Kärnten, Amt der Kärntner Landesregierung" — so steht es jetzt im Label.
+    Das IMPRESSUM derselben Seite verlangt dagegen für jede Weiterverwendung eine schriftliche
+    Genehmigung; die spezifische Open-Data-Aussage hat Vorrang, eine Bestätigung schadet nicht.
+  - **Salzburg: CC BY 4.0 laut Auskunft** an den Betreiber, kein Katalogeintrag gefunden.
+  - **Oberösterreich: unklar.** Die Nutzungsbedingungen des Landes geben Daten „kostenlos zur
+    Weiterverwendung", ausgenommen ausdrücklich Daten „auf externen Internetseiten" — die
+    Stationsdaten liegen auf lawinen.at/LAWIS. Open OÖ (CC BY 4.0) führt keinen Stationsdatensatz.
+  - **Steiermark: eher NEIN ohne Anfrage.** Nutzungsbedingungen von lawine-steiermark.at
+    (verwaltung.steiermark.at): urheberrechtlich geschützt, keine Speicherung in Datenbanken,
+    keine kommerzielle Nutzung ohne Zustimmung.
+  - **Niederösterreich, Vorarlberg: keine Angabe** (NÖ ohne Impressum-Seite, Vorarlberg leitet
+    auf das eingestellte LAWIS um).
+  - lawinen.at selbst: Impressum-Link zeigt auf „#". LINEA ist LGPL — gilt für den Code, nicht
+    die Daten. Kontakt laut LINEA: lawine@salzburg.gv.at.
+  Auf data.gv.at hat KEIN Land außer Tirol einen Datensatz mit Stationsdaten (die Treffer
+  „Lawinenwarndienst NÖ" sind IFG-Vertragsunterlagen).
