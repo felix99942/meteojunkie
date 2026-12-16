@@ -3,6 +3,7 @@ import {
   parsePresetFile,
   presetFileText,
   coarsestTimes,
+  changePanelVar,
   defaultPanels,
   defaultSetup,
   DEFAULT_COUPLING,
@@ -221,5 +222,26 @@ describe('Preset-Datei (Export/Import)', () => {
     const r = parsePresetFile(JSON.stringify([odd]), models, vars)
     expect(r?.[0].panels[0].varId).toBe('msl')
     expect(r?.[0].panels[0].model).toBe(defaultPanels()[0].model)
+  })
+})
+
+describe('Größenwechsel unter ModSync', () => {
+  const panels = defaultPanels().map((p) => ({ ...p, model: 'ecmwf-hres' as const, varId: 'precip' as const }))
+  const modsync = { kind: 'model' as const, source: 0 }
+  it('Niederschlag 6 h mit IFS 9 km: Modell für alle auf IFS 25 km', () => {
+    const out = changePanelVar(panels, 2, 'precip6', modsync)
+    expect(out[2].varId).toBe('precip6')
+    expect(out[0].model).toBe('ecmwf-ifs')
+    expect(effectivePanel(out, 3, modsync).model).toBe('ecmwf-ifs')
+  })
+  it('gilt auch für 12 und 24 h', () => {
+    expect(changePanelVar(panels, 0, 'precip24', modsync)[0].model).toBe('ecmwf-ifs')
+  })
+  it('sonst bleibt das Modell', () => {
+    expect(changePanelVar(panels, 1, 't2m', modsync)[0].model).toBe('ecmwf-hres')
+    expect(changePanelVar(panels, 1, 'precip6', null)[1].model).toBe('ecmwf-hres')
+    expect(changePanelVar(panels, 1, 'precip6', { kind: 'var', source: 1 })[1].model).toBe('ecmwf-hres')
+    const icon = panels.map((p) => ({ ...p, model: 'icon-eu' as const }))
+    expect(changePanelVar(icon, 1, 'precip6', modsync)[0].model).toBe('icon-eu')
   })
 })

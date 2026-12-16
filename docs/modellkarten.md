@@ -367,7 +367,10 @@
   bleibt im Panel). ParSync/ModSync sind EIN Quellpanel (Radio), höchstens
   eine Kopplung. **Abschalten friert den gespiegelten Wert ein, ein WECHSEL
   der Kopplung nicht** — von ParSync auf ModSync stand sonst in allen Panels
-  dieselbe Größe UND dasselbe Modell (so war es zuerst). **KEINE
+  dieselbe Größe UND dasselbe Modell (so war es zuerst). **ModSync mit IFS 9 km und Wechsel
+  auf Niederschlag 6/12/24 h springt das Modell für alle auf IFS 25 km**
+  (`changePanelVar`, 2026-12-16 auf Wunsch): 9 km reicht nur bis +144 h, wer auf
+  Mehrstunden-Summen geht, will weiter in die Zeit. Kein automatischer Rücksprung. **KEINE
   Isobaren/500-hPa-Linien in den Panels** (eine erste Fassung legte sie nach
   Konvention darüber, auf Wunsch wieder raus) und **kein Zahlenraster über
   Temperaturflächen** (die zweite Fassung — „schaut nicht gut aus").

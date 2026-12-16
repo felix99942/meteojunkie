@@ -5,7 +5,7 @@
 // alle → Modellvergleich) bzw. MODSYNC (ein Modell für alle → Synoptik).
 // Hier die reinen Teile: Regionen, Vorgaben, Kopplung, Zeitraster.
 
-import { PRESSURE_LEVELS, validMs, type GlobeMeta, type GlobeModelId, type GlobeVarId } from './globe'
+import { PRECIP_ACCUM, PRESSURE_LEVELS, validMs, type GlobeMeta, type GlobeModelId, type GlobeVarId } from './globe'
 
 export type PanelCount = 4 | 6
 export type PanelRegionId = 'europe' | 'austria'
@@ -101,6 +101,21 @@ export function effectivePanel(panels: MapPanelConfig[], i: number, coupling: Co
 export function releaseCoupling(panels: MapPanelConfig[], coupling: Coupling): MapPanelConfig[] {
   if (!coupling) return panels
   return panels.map((_, i) => effectivePanel(panels, i, coupling))
+}
+
+/**
+ * Größe eines Panels wechseln. Sonderfall (2026-12-16, auf Wunsch): unter MODSYNC mit IFS 9 km
+ * und Wechsel auf eine MEHRSTUNDEN-SUMME (Niederschlag 6/12/24 h) springt das Modell für alle
+ * auf IFS 25 km — 9 km reicht nur bis +144 h, und wer auf 6-h-Summen geht, will weiter in die
+ * Zeit schauen. Zurück auf 9 km geht es nicht von selbst: das wäre ein zweiter, überraschender
+ * Sprung, und den Rückweg stellt man mit einem Klick im Modellwähler selbst ein.
+ */
+export function changePanelVar(panels: MapPanelConfig[], i: number, varId: GlobeVarId, coupling: Coupling): MapPanelConfig[] {
+  const next = panels.map((p, k) => (k === i ? { ...p, varId } : p))
+  if (coupling?.kind !== 'model' || !PRECIP_ACCUM[varId]) return next
+  const src = coupling.source
+  if (next[src].model !== 'ecmwf-hres') return next
+  return next.map((p, k) => (k === src ? { ...p, model: 'ecmwf-ifs' } : p))
 }
 
 /** Gültigkeitszeiten (ms) einer Größe eines Laufs, aufsteigend. */

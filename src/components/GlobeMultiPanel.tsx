@@ -20,6 +20,7 @@ import { GLOBE_GROUPS, GLOBE_MODELS, GLOBE_VARIABLES, getGlobeModel, intervalHou
 import {
   defaultSetup,
   frozenStepIndex,
+  changePanelVar,
   effectivePanel,
   makePreset,
   PANEL_PRESET_KEY,
@@ -405,7 +406,8 @@ export function GlobeMultiPanel({
           disabled={varLocked}
           title={varLocked ? `Größe kommt aus Panel ${coupling!.source + 1} (PARSYNC)` : getGlobeVariableTitle(p.varId)}
           onChange={(e) => {
-            update(i, { varId: e.target.value as GlobeVarId })
+            touch()
+            setPanels((ps) => changePanelVar(ps, i, e.target.value as GlobeVarId, coupling))
             e.currentTarget.blur()
           }}
         >
