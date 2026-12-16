@@ -28,6 +28,22 @@ const SNOW_CHANGE: ColorScale = {
   ],
 }
 
+/**
+ * Schneehöhe (cm) in LAWIS, auf Wunsch (2026-12-16) eigene Stufen über 1 m: die Stationen stehen
+ * im Gebirge, wo die TAWES-Skala oben nur noch helle Lilatöne unterscheidet. Unter 1 m wie TAWES,
+ * ab 1 m orange, ab 1,5 m rot, ab 2 m dunkelviolett, ab 3 m helllila.
+ */
+const LAWIS_SNOW_DEPTH: ColorScale = {
+  kind: 'stepped',
+  stops: [
+    ...SNOW_DEPTH.stops.filter((s) => s.value < 100),
+    { value: 100, color: '#f08a24' },
+    { value: 150, color: '#e2342b' },
+    { value: 200, color: '#8b35c9' },
+    { value: 300, color: '#dcb8ff' },
+  ],
+}
+
 /** Schneeoberflächentemperatur (°C): je kälter, desto lockerer; nahe 0 °C ist der Schnee nass */
 const SNOW_SURFACE: ColorScale = {
   kind: 'stepped',
@@ -94,7 +110,7 @@ const precip = (h: 24 | 48 | 72): LawisParam => ({
 })
 
 export const LAWIS_PARAMS: LawisParam[] = [
-  { key: 'hs', label: 'Schneehöhe', group: 'Schnee', value: 'hs', unit: 'cm', decimals: 0, scale: SNOW_DEPTH, description: 'Gesamtschneehöhe am Schneepegel.' },
+  { key: 'hs', label: 'Schneehöhe', group: 'Schnee', value: 'hs', unit: 'cm', decimals: 0, scale: LAWIS_SNOW_DEPTH, description: 'Gesamtschneehöhe am Schneepegel.' },
   newSnow(24),
   newSnow(48),
   newSnow(72),

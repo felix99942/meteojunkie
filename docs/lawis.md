@@ -77,3 +77,7 @@
   Liste gerade fehlt (live seit dem Start: lawinen.at weist den Cloudflare-Worker mit HTTP 403 ab,
   vom Laptop aus nicht — bewusst NICHT umgangen), in der Stationskarte der übrigen Länder
   „Verlauf: Daten noch nicht verfügbar".
+- **SCHNEEHÖHE hat in LAWIS eigene Farbstufen über 1 m** (`LAWIS_SNOW_DEPTH`, 2026-12-16 auf
+  Wunsch): unter 1 m wie TAWES (Lilatöne), ab 1 m orange, ab 1,5 m rot, ab 2 m dunkelviolett,
+  ab 3 m helllila. Die TAWES-Skala unterschied oben nur noch helle Lilatöne — im Tal reicht das,
+  an den Gebirgsstationen nicht. TAWES selbst bleibt unverändert.
