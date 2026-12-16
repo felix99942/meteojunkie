@@ -72,7 +72,10 @@
   Bereiche beim Überfahren/Antippen NACH OBEN über das Windbild aufpoppen
   (halbtransparent, zweispaltig) — eine erste Fassung klappte nach unten auf
   und schob die Hälfte unter den Fensterrand; auf dem Handy (Säulen
-  untereinander) klappen sie im Fluss nach unten. **Das Impressum steht dort
+  untereinander) klappen sie im Fluss nach unten. Seit 2026-12-11 (auf
+  Wunsch) OHNE Beschreibungstexte: die Säule zeigt nur den Gruppennamen groß
+  und darunter grau ihre Bereiche, die aufgepoppten Einträge nur den Namen
+  (die `blurb`-Felder in `config/navigation.ts` bleiben stehen, falls die Texte zurück sollen). **Das Impressum steht dort
   unten als Link** (§ 18 MStV: aus jeder Seite erreichbar). Der Eintrag
   „Modellkarten" nennt die aktuellen Läufe von IFS, ICON-D2 und Varda.
 - **Eigene Bereiche statt Panel-Modi** (`state/appView.ts`, `AppNav`).

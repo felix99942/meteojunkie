@@ -7254,21 +7254,17 @@ button:focus-visible {
 }
 
 .landing-column-head strong {
-  font-size: 22px;
+  font-size: 30px;
+  line-height: 1.1;
   font-weight: 800;
   color: var(--nav);
-}
-
-.landing-column-head span {
-  font-size: 14px;
-  color: var(--ink-secondary);
 }
 
 /* Die Bereiche als Vorschau in einer Zeile — sieht man, was drinsteht, bevor
    die Säule aufklappt */
 .landing-column-head em {
   font-style: normal;
-  font-size: 12.5px;
+  font-size: 14px;
   color: var(--ink-muted);
 }
 
@@ -7367,11 +7363,6 @@ button:focus-visible {
 .landing-item strong {
   font-size: 15px;
   color: var(--ink);
-}
-
-.landing-item span {
-  font-size: 12.5px;
-  line-height: 1.4;
 }
 
 .landing-item em {

@@ -341,8 +341,8 @@ export function LandingPage() {
               onMouseEnter={() => hoverOpen(g.key)}
             >
               <button type="button" className="landing-column-head" aria-expanded={isOpen} onClick={() => clickColumn(g.key)}>
+                {/* nur Name + Bereiche, ohne Beschreibung (auf Wunsch, 2026-12-11) */}
                 <strong>{g.label}</strong>
-                <span>{g.blurb}</span>
                 <em>{items.map((t) => t.label).join(' · ')}</em>
               </button>
               {/* immer gerendert, damit das Aufklappen animiert werden kann
@@ -352,7 +352,6 @@ export function LandingPage() {
                   {items.map((t) => (
                     <button key={t.id} type="button" className="landing-item" title={t.title} onClick={() => setView(t.id)}>
                       <strong>{t.label}</strong>
-                      <span>{t.blurb}</span>
                       {t.id === 'globe' && (
                         <em>
                           {RUN_MODELS.filter((m) => runs[m.id])
