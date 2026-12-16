@@ -264,7 +264,8 @@ export function SkewTPanel({ panel }: { panel: PanelConfig }) {
    * man am T/Td-Paar erst zusammensetzen muss (siehe `thetaEProfile`), und
    * kostet nur Platz, keine Daten — gerechnet wird aus denselben Leveln.
    */
-  const [showThetaE, setShowThetaE] = useState(true)
+  // Handy: aus — die Spalte nähme ein Viertel der schmalen Breite
+  const [showThetaE, setShowThetaE] = useState(() => !window.matchMedia(PHONE_QUERY).matches)
   /**
    * Feuchtkugelkurve. Sie liegt zwischen T und Td und ist die Kurve, an der
    * man abliest, wie weit Verdunstung die Luft abkühlen kann — Schneefall-

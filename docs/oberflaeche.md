@@ -233,8 +233,7 @@ Preset-Leiste (446 px), Layoutwahl und API-Zähler in einer Zeile, dazu der Zeit
   4er-Raster wäre sonst ohne Ausweg.
 - Zeitschieber: Knöpfe und Zeit oben, Regler darunter über die volle Breite.
 - Soundings: Bereich scrollt, Skew-T mindestens 620 px hoch, Karte 190 px, Kennzahlentabelle
-  beim Öffnen zu (vorher blieben dem Diagramm ~200 px). **Offen:** Moduswahl, Legende und
-  θe/Hodograf liegen weiter als Schicht über dem Diagramm.
+  beim Öffnen zu (vorher blieben dem Diagramm ~200 px).
 - Kartenbereiche (TAWES, LAWIS, Klima): Titel als schmaler Streifen oben über die volle Breite
   ohne Unterzeile, Suche/Rangliste darunter, Rangliste und Stationsdetail volle Breite.
 Desktop per Pixelvergleich bei Pixeldichte 1 gegen den vorigen Commit geprüft: identisch bis
@@ -266,3 +265,9 @@ Satelliten groß, Radar-Legende hoch.
 - **Satellit am Handy: Erklärtexte nur auf Tipp** (auf Wunsch — sie deckten fast das ganze Bild
   ab). Die Legende zeigt nur die Kennung mit ⓘ („MTG ⓘ"), ein Tipp blendet die Texte ein
   (`.is-notes-open`). Dafür ist die Legende am Handy antippbar (`pointer-events: auto`).
+- **Soundings am Handy, zweiter Durchgang** (auf Wunsch): Info/Kennzahlen, Moduswahl (ohne
+  Untertitel), Zeitzeile, Legende und θe/Hodograf stehen ÜBER dem Diagramm statt als Kästen
+  darin (`position: static` im Handy-Block, `.skewt` als Spalte); das Skew-T ist mindestens
+  470 px hoch und frei. θe-Spalte am Handy zu Beginn aus (ein Viertel der Breite), Kennzahlen
+  aufgeklappt über die volle Breite mit deckendem Hintergrund. Die Preset-Leiste ist am Handy
+  in allen Panel-Bereichen aus.

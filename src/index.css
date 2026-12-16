@@ -7794,6 +7794,60 @@ button:focus-visible {
     pointer-events: auto;
     cursor: pointer;
   }
+  /* Presets sind Werkzeug für den Desktop — am Handy kosteten sie eine ganze Zeile */
+  .topbar .preset-bar {
+    display: none;
+  }
+  /* Soundings: Bedienelemente stehen ÜBER dem Diagramm statt als Kästen darin — dort deckten
+     Moduswahl, Legende und θe/Hodograf das linke obere Viertel ab, und die Moduswahl lag über
+     „Info"/„Kennzahlen" */
+  .skewt {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .skewt-toggles {
+    position: static;
+    order: 0;
+    justify-content: flex-end;
+  }
+  .skewt-topleft {
+    position: static;
+    order: 1;
+    max-width: none;
+    width: 100%;
+    gap: 4px;
+  }
+  .skewt-source-sub {
+    display: none;
+  }
+  .skewt-legend {
+    background: transparent;
+    border: none;
+    padding: 0 2px;
+  }
+  .skewt-canvas {
+    position: relative;
+    inset: auto;
+    order: 2;
+    flex: 1 1 auto;
+    min-height: 470px;
+  }
+  /* Aufklappbares (Kennzahlen, Info) über die volle Breite */
+  .skewt-params,
+  .skewt-info {
+    left: 4px;
+    right: 4px;
+    transform: none;
+    width: auto;
+    max-width: none;
+  }
+  .skewt-params {
+    background: rgb(20, 21, 23);
+  }
+  .profile-split > .panel-grid {
+    min-height: 780px;
+  }
   /* Satellit/Radar: die Statuszeile darf umbrechen */
   .radar-sub {
     white-space: normal;
