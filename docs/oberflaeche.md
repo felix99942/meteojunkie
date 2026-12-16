@@ -276,3 +276,6 @@ Satelliten groß, Radar-Legende hoch.
   hinter „Datenquellen" versteckt: Namensnennung ist Lizenzbedingung (CC BY 4.0, GeoNutzV), der
   Anbieter steht so immer sichtbar da. Ein Listener am Dokument für alle Bereiche, gemeinsam
   ist nur die Klasse `.attribution`.
+- **Radarlegende am Handy eingeklappt** (auf Wunsch): sichtbar bleibt die Farbskala mit
+  „dBZ · Blitze ▾" (`.radar-legend-more`, am Desktop `display: none`); ein Tipp blendet die
+  Blitz-Zeilen und „keine Radardaten" ein (`.is-notes-open`, wie beim Satellit).

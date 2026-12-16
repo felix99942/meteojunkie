@@ -297,6 +297,8 @@ function pickOverlayTime(
 }
 
 export function RadarPanel() {
+  // Handy: Blitz-Zeilen und Abdeckungshinweis der Legende erst auf Tipp (Handy-CSS)
+  const [legendOpen, setLegendOpen] = useState(false)
   const [productId, setProductId] = useState(DEFAULT_RADAR_PRODUCT.id)
   const product = RADAR_PRODUCTS.find((p) => p.id === productId) ?? DEFAULT_RADAR_PRODUCT
 
@@ -1064,8 +1066,20 @@ export function RadarPanel() {
             </button>
           ))}
         </div>
-        <div className="radar-legend">
-          <span className="radar-legend-cap">{product.unit}</span>
+        <div
+          className={`radar-legend${legendOpen ? ' is-notes-open' : ''}`}
+          onClick={() => setLegendOpen((o) => !o)}
+        >
+          <span className="radar-legend-cap">
+            {product.unit}
+            {/* nur am Handy sichtbar: zeigt, dass sich darunter mehr aufklappen lässt */}
+            {(RADAR_OVERLAYS.some((o) => overlayLive(o.id)) || product.maskOpacity != null) && (
+              <span className="radar-legend-more">
+                {' · '}
+                {RADAR_OVERLAYS.some((o) => overlayLive(o.id)) ? 'Blitze' : 'mehr'} {legendOpen ? '▴' : '▾'}
+              </span>
+            )}
+          </span>
           <div className="radar-legend-scale">
             {product.legend.map((step) => (
               <span key={step.color} className="radar-legend-step">

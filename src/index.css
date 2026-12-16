@@ -4445,6 +4445,11 @@ button:focus-visible {
   max-width: min(600px, 50vw);
 }
 
+/* Aufklapp-Hinweis der Radarlegende — nur am Handy eingeblendet */
+.radar-legend-more {
+  display: none;
+}
+
 .satellite-dayonly {
   color: #f0c04a;
 }
@@ -7805,6 +7810,19 @@ button:focus-visible {
   }
   .attribution:not(.is-open):last-child::after {
     right: 74px;
+  }
+  /* Radar: Blitz-Zeilen und „keine Radardaten" erst auf Tipp, nur die Farbskala bleibt stehen */
+  .radar-legend:not(.satellite-legend) {
+    pointer-events: auto;
+    cursor: pointer;
+  }
+  .radar-legend:not(.is-notes-open) .radar-legend-overlay,
+  .radar-legend:not(.is-notes-open) .radar-legend-nodata {
+    display: none;
+  }
+  .radar-legend-more {
+    display: inline;
+    color: var(--ink);
   }
   /* Satellit: Erklärtexte nur auf Tipp — sie deckten fast das ganze Bild ab */
   .satellite-legend:not(.is-notes-open) .satellite-note {
