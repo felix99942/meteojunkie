@@ -440,6 +440,17 @@ export function Impressum() {
             nur für den gerade sichtbaren Ausschnitt.
           </p>
 
+          <h3>Standort</h3>
+          <p>
+            Auf dem Handy lässt sich über den Knopf neben der Ortssuche der eigene Standort als
+            Vorhersageort übernehmen. Der Standort wird nur nach Ihrer Freigabe im Browser und
+            nur in diesem Moment abgefragt, auf etwa einen Kilometer gerundet und wie jeder
+            andere gewählte Ort als Koordinate an Open-Meteo geschickt (siehe oben). Er wird
+            weder auf einem Server dieser Seite gespeichert noch an andere weitergegeben;
+            Rechtsgrundlage ist Ihre Einwilligung durch die Freigabe (Art. 6 Abs 1 lit. a DSGVO),
+            die Sie in den Browsereinstellungen jederzeit widerrufen können.
+          </p>
+
           <h3>Anmeldung</h3>
           <p>
             Der Zugang ist auf einen privaten Personenkreis beschränkt und erfolgt über einen
