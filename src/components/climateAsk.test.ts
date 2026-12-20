@@ -10,6 +10,9 @@ import {
   answerFromNormals,
   answerFromNormalsRange,
   answerFromPeriod,
+  answerFromDailySeries,
+  needsDailySeries,
+  valueDayRange,
   answerFromRecords,
   areaFor,
   areaIn,
@@ -1480,5 +1483,69 @@ describe('Klimaarchiv Deutschland (ASK_DE)', () => {
   it('österreichische Länder gibt es im deutschen Archiv nicht', () => {
     expect(matchState(['steiermark'], ASK_DE)).toBeNull()
     expect(ask('hitzetage in bayern').state).toBe('Bayern')
+  })
+})
+
+// --- Gegenrichtung im ZEITRAUM (gemeldet 2026-12-20) ------------------------
+
+describe('answerFromPeriod: Gegenrichtung', () => {
+  const base = {
+    area: 'place' as const, place: null, state: null, terrain: 'all' as const, station: null,
+    alternatives: [], param: 'tlmin', month: null, season: null, annual: false,
+    scope: 'value' as const, year: 2024,
+  }
+  it('„wärmste Nacht 2024" bekommt NICHT das Jahresminimum', () => {
+    const q = { ...base, extreme: 'max' as const, nightly: true as const }
+    expect(answerFromPeriod(q, { 1: -8.7, 2: -8.8 }, [1, 2], () => 'x', 'Salzburg')).toBe(null)
+  })
+  it('die kälteste Nacht antwortet weiter', () => {
+    const q = { ...base, extreme: 'min' as const, nightly: true as const }
+    expect(answerFromPeriod(q, { 1: -8.7, 2: -8.8 }, [1, 2], () => 'x', 'Salzburg')?.value).toBe(-8.8)
+  })
+  it('ohne Nacht wird der Stationswert ehrlich benannt, nicht als Superlativ', () => {
+    const q = { ...base, extreme: 'max' as const }
+    const a = answerFromPeriod(q, { 1: -8.7, 2: -8.8 }, [1, 2], () => 'x', 'Salzburg')
+    expect(a?.what).toContain('höchster Stationswert')
+    expect(a?.what).not.toContain('wärmste')
+  })
+  it('die Erklärung spricht vom Zeitraum, nicht vom Monatsarchiv', () => {
+    const note = directionNote(getAtParameter('tlmin'), 'max', true, true)
+    expect(note).toContain('wärmste Nacht eines Zeitraums')
+  })
+})
+
+describe('answerFromDailySeries (Gegenrichtung aus der Tagesreihe)', () => {
+  const q = {
+    area: 'place' as const, place: null, state: null, terrain: 'all' as const, station: null,
+    alternatives: [], param: 'tlmin', month: null, season: null, annual: false,
+    scope: 'value' as const, year: 2024, extreme: 'max' as const, nightly: true as const,
+  }
+  const series = {
+    timestamps: ['2024-07-01T00:00+00:00', '2024-07-02T00:00+00:00', '2024-07-03T00:00+00:00'],
+    byStation: { 1: [18.2, 21.4, null], 2: [19.0, 20.1, 20.5] },
+  }
+  it('braucht die Tagesreihe genau bei der Gegenrichtung mit Jahr', () => {
+    expect(needsDailySeries(q)).toBe(true)
+    expect(needsDailySeries({ ...q, extreme: 'min' })).toBe(false)
+    expect(needsDailySeries({ ...q, year: null })).toBe(false)
+    expect(needsDailySeries({ ...q, scope: 'record' })).toBe(false)
+  })
+  it('findet die wärmste Nacht über alle Stationen, tagesgenau', () => {
+    const a = answerFromDailySeries(q, series, [1, 2], (id) => `S${id}`, 'Salzburg')
+    expect(a?.value).toBe(21.4)
+    expect(a?.day).toBe('2024-07-02')
+    expect(a?.where).toBe('S1')
+    expect(a?.when).toBe('Nacht vom 1. auf den 2. Juli 2024')
+    expect(a?.what).toContain('wärmste Nacht')
+    expect(a?.note).toContain('am wenigsten extrem')
+    expect(a?.note).toContain('S2 mit 20,5')
+  })
+  it('Zeitraum: Monat, Winter über den Jahreswechsel, Jahr', () => {
+    expect(valueDayRange({ ...q, month: 2 })).toEqual({ start: '2024-02-01', end: '2024-02-29' })
+    expect(valueDayRange({ ...q, season: 'DJF' })).toEqual({ start: '2023-12-01', end: '2024-02-29' })
+    expect(valueDayRange(q)).toEqual({ start: '2024-01-01', end: '2024-12-31' })
+  })
+  it('ohne Werte keine Antwort', () => {
+    expect(answerFromDailySeries(q, { timestamps: [], byStation: {} }, [1], () => 'x', 'X')).toBe(null)
   })
 })

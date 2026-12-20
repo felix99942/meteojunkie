@@ -26,7 +26,7 @@
 // antwortet flüssig und verbirgt dabei, was es angenommen hat.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { AtStation } from '../api/geosphere'
+import { DATASET_DAILY, fetchStationSeries, type AtStation, type StationSeries } from '../api/geosphere'
 import { resolveExtremeDay, type ExtremeDay } from '../api/atRecords'
 import {
   fetchPeriodValues,
@@ -49,8 +49,11 @@ import { AT_PARAMETERS, getAtParameter } from '../config/atParameters'
 import {
   answerFromNormals,
   answerFromNormalsRange,
+  answerFromDailySeries,
   answerFromPeriod,
   answerFromRecords,
+  needsDailySeries,
+  valueDayRange,
   askValuePeriod,
   mergeRecords,
   parseQuestion,
@@ -391,7 +394,10 @@ export function AtAskBox({
    */
   const valuePeriod = query ? askValuePeriod(query) : null
   const valueKey =
-    valuePeriod && query && spec && isParamAvailable(spec, valuePeriod)
+    valuePeriod && query && spec && isParamAvailable(spec, valuePeriod) &&
+    // Aus der Tagesreihe beantwortet (s. `dailyKey`) — der Zeitraumwert
+    // wäre dann ein Abruf für eine Zahl, die nicht gezeigt wird.
+    !(country === 'at' && needsDailySeries(query))
       ? `${query.param}|${JSON.stringify(valuePeriod)}`
       : null
   const [periodVals, setPeriodVals] = useState<PeriodValues | null>(null)
@@ -413,6 +419,44 @@ export function AtAskBox({
     // (dasselbe Muster wie `dayKey` weiter unten).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [valueKey, stations])
+
+  /**
+   * GEGENRICHTUNG im Zeitraum aus der TAGESREIHE (`needsDailySeries`):
+   * „wärmste Nacht 2024" steckt nicht im Zeitraumwert, der die kälteste
+   * führt. Ein Bulk-Abruf über alle Stationen (wie die Karte: ein Cache-
+   * Eintrag für jedes Gebiet), nur Österreich — die DWD-Tagesreihen gibt es
+   * im Browser nicht (kein CORS). Ein noch laufender Zeitraum endet gestern
+   * und verfällt nach 6 h, ein abgeschlossener bleibt für immer.
+   */
+  const dailyRange = query && country === 'at' && needsDailySeries(query) ? valueDayRange(query) : null
+  const dailyKey = dailyRange && query ? `${query.param}|${dailyRange.start}|${dailyRange.end}` : null
+  const [dailySeries, setDailySeries] = useState<{ key: string; s: StationSeries } | null>(null)
+  const [dailyBusy, setDailyBusy] = useState(false)
+  useEffect(() => {
+    if (!dailyKey || !dailyRange || !query) return
+    const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)
+    const end = dailyRange.end > yesterday ? yesterday : dailyRange.end
+    if (end < dailyRange.start) return
+    let alive = true
+    setDailyBusy(true)
+    fetchStationSeries(
+      query.param,
+      dailyRange.start,
+      end,
+      stations.map((st) => st.id),
+      DATASET_DAILY,
+      end < dailyRange.end ? 6 * 3_600_000 : undefined,
+    )
+      .then((s) => alive && setDailySeries({ key: dailyKey, s }))
+      .catch(() => {})
+      .finally(() => alive && setDailyBusy(false))
+    return () => {
+      alive = false
+    }
+    // Absichtlich nur der Schlüssel (Muster wie `valueKey`).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dailyKey, stations])
+  const dailyData = dailySeries && dailySeries.key === dailyKey ? dailySeries.s : null
 
   const periodLabel = AT_NORMAL_PERIODS.find((p) => p.id === NORMAL_PERIOD)?.label ?? NORMAL_PERIOD
   // Rekorde und Normale sind nach dem MONATScode abgelegt, die Frage nennt den
@@ -506,7 +550,9 @@ export function AtAskBox({
   const answer =
     !query || !assetCode
       ? null
-      : query.scope === 'value'
+      : dailyKey
+        ? answerFromDailySeries(query, dailyData, areaIds, stationName, areaLabel)
+        : query.scope === 'value'
         ? answerFromPeriod(query, periodVals?.byStation ?? null, areaIds, stationName, areaLabel)
         : query.area === 'country'
           ? query.scope === 'normal'
@@ -556,7 +602,7 @@ export function AtAskBox({
   // kein GeoSphere-Feld).
   const hasParam = query && assetCode
     ? query.scope === 'value'
-      ? valueKey != null
+      ? valueKey != null || dailyKey != null
       : query.area === 'country'
         ? query.scope === 'normal'
           ? normals != null
@@ -951,14 +997,16 @@ export function AtAskBox({
                 Zahl, aber sie beantwortet eine andere Frage („wärmste Nacht"
                 → höchster Monats-Tiefstwert). Statt der falschen Zahl die
                 Erklärung — „keine Daten" wäre hier ebenfalls unzutreffend. */}
-            {/* Der Vorbehalt gilt nur für REKORDE aus dem Monatsarchiv: dort
-                ist die Gegenrichtung einer Extremgröße eine andere Aussage.
-                Ein gemessener Periodenwert hat das Problem nicht — „tiefstes
-                Tagesmaximum im Jänner 2024" ist genau der Monatswert. */}
-            {areaResolved && !answer && spec && query && query.scope === 'record' &&
+            {/* Bei REKORDEN aus dem Monatsarchiv ist die Gegenrichtung einer
+                Extremgröße immer eine andere Aussage. Beim ZEITRAUMwert
+                ebenso, sobald die Frage eine NACHT nennt: der Jahreswert von
+                `tlmin` ist die kälteste Nacht, nie die wärmste
+                (`answerFromPeriod` gibt dann keine Zahl). */}
+            {areaResolved && !answer && spec && query && !dailyKey &&
+              (query.scope === 'record' || (query.scope === 'value' && query.nightly)) &&
               !directionDerivable(spec, query.extreme) && (
               <span className="atask-note label-muted">
-                {directionNote(spec, query.extreme, query.nightly)}
+                {directionNote(spec, query.extreme, query.nightly, query.scope === 'value')}
               </span>
             )}
             {areaResolved &&
@@ -973,8 +1021,8 @@ export function AtAskBox({
                 {query.scope === 'normal' ? 'Normale' : 'Rekorde'}.
               </span>
             )}
-            {areaResolved && !answer && hasParam && !valueBusy &&
-              (query.scope === 'value' || directionDerivable(spec!, query.extreme)) && (
+            {areaResolved && !answer && hasParam && !valueBusy && !dailyBusy &&
+              ((query.scope === 'value' && (!query.nightly || dailyKey != null)) || directionDerivable(spec!, query.extreme)) && (
               <span className="label-muted">Für diesen Zeitraum liegt kein Wert vor.</span>
             )}
           </div>
@@ -994,8 +1042,12 @@ export function AtAskBox({
             <div className="atask-note label-muted">
               {query.year == null
                 ? 'Für einen gemessenen Wert fehlt die Jahreszahl.'
-                : valueBusy
-                  ? 'Werte werden geholt …'
+                : valueBusy || dailyBusy
+                  ? dailyBusy
+                    ? 'Tagesreihe aller Stationen wird geholt (einmalig, ~1 MB) …'
+                    : 'Werte werden geholt …'
+                  : dailyKey
+                    ? 'Aus der Tagesreihe des GeoSphere-Klimaarchivs — einmal geholt, danach aus dem Zwischenspeicher.'
                   : hasParam === false
                     ? `„${spec?.label}" gibt es für diesen Zeitbezug nicht.`
                     : 'Gemessener Wert aus dem GeoSphere-Klimaarchiv — einmal geholt, danach ' +

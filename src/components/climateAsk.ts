@@ -1342,6 +1342,8 @@ export function directionNote(
   spec: AtParameterSpec,
   extreme: 'max' | 'min',
   nightly = false,
+  /** Frage nach einem benannten ZEITRAUM statt nach dem Rekord der Reihe. */
+  period = false,
 ): string {
   const gefragt = nightly && spec.code === 'tlmin'
     ? extreme === 'max'
@@ -1356,6 +1358,16 @@ export function directionNote(
     spec.agg === 'min'
       ? 'der Monat, dessen kälteste Nacht die wärmste war'
       : 'der Monat, dessen wärmster Tag am kältesten blieb'
+  if (period) {
+    const fuehrt =
+      spec.agg === 'min'
+        ? 'den TIEFSTEN Tagesminimalwert (die kälteste Nacht), nicht den höchsten'
+        : 'den HÖCHSTEN Tagesmaximalwert (den wärmsten Tag), nicht den tiefsten'
+    return (
+      `${gefragt} eines Zeitraums lässt sich aus den Zeitraumwerten nicht bestimmen: sie führen je ` +
+      `Station ${fuehrt}. Die Zahl dazu wäre die Gegenrichtung — als Antwort auf diese Frage falsch.`
+    )
+  }
   return (
     `${gefragt} lässt sich aus dem Monatsarchiv nicht bestimmen: es führt ${vorhanden}. ` +
     `Das Extremum in der Gegenrichtung wäre ${falsch} — eine andere Aussage, und als Antwort ` +
@@ -1637,6 +1649,17 @@ export function answerFromPeriod(
     if (!lo || v < lo.v) lo = { v, id }
   }
   if (!hi || !lo) return null
+  /**
+   * GEGENRICHTUNG einer Extremgröße im Zeitraum. Der Zeitraumwert von
+   * `tlmin` ist das TIEFSTE Tagesminimum, „max" wählt darüber nur die
+   * Station mit dem höchsten davon. Gefragt war bei einer NACHT aber die
+   * wärmste Nacht — beantwortet wurde „wärmste Nacht in Salzburg 2024" mit
+   * −8,7 °C, dem Jahresminimum (gemeldet 2026-12-20). Fragt die Frage nach
+   * der Nacht, gibt es deshalb keine Zahl (`directionNote(…, period)`); sonst
+   * wird die Zahl ehrlich als Stationswert benannt statt als Superlativ.
+   */
+  const derivable = directionDerivable(spec, q.extreme)
+  if (!derivable && q.nightly) return null
   if (q.area === 'station' || n === 1) {
     return {
       value: hi.v,
@@ -1662,12 +1685,100 @@ export function answerFromPeriod(
     year: q.year ?? undefined,
     where: stationName(pick.id),
     whereId: pick.id,
-    what: `${superlativeText(q.param, q.extreme, spec.label, q.nightly)} ${areaIn(areaLabel)}`,
+    what: derivable
+      ? `${superlativeText(q.param, q.extreme, spec.label, q.nightly)} ${areaIn(areaLabel)}`
+      : `${spec.label} (${spec.agg === 'min' ? 'tiefster Tageswert' : 'höchster Tageswert'} des Zeitraums), ` +
+        `${q.extreme === 'max' ? 'höchster' : 'tiefster'} Stationswert ${areaIn(areaLabel)}`,
     note:
       `Spanne über ${n} Stationen mit Wert: bis ${fmt(other.v)} ${spec.unit} ` +
       `(${stationName(other.id)}). Ein Flächenmittel ${areaFor(areaLabel)} lässt sich aus ` +
       `Stationswerten nicht bilden — die Stationen sind weder gleichmäßig verteilt noch ` +
       `gleich hoch gelegen.`,
+  }
+}
+
+/**
+ * GEGENRICHTUNG einer Extremgröße im Zeitraum — aus der TAGESREIHE.
+ *
+ * Der Zeitraumwert von `tlmin` ist die KÄLTESTE Nacht, der von `tlmax` der
+ * WÄRMSTE Tag; „wärmste Nacht 2024" bzw. „kältester Tag im Jänner 2024"
+ * stecken darin nicht. Die Tagesreihe hat sie: ein Bulk-Abruf von
+ * `klima-v2-1d` über alle Stationen und den Zeitraum (gemessen 2026-12-20:
+ * 513 Stationen × 366 Tage = 1 MB, 4 s, danach für immer gecacht).
+ * Ausgenommen sind Tagesfragen in derselben Richtung wie der Zeitraumwert —
+ * die beantwortet `answerFromPeriod` ohne Abruf.
+ */
+export function needsDailySeries(q: AskQuery): boolean {
+  if (q.scope !== 'value' || q.year == null) return false
+  if (q.param !== 'tlmin' && q.param !== 'tlmax') return false
+  return !directionDerivable(getAtParameter(q.param), q.extreme)
+}
+
+/** Tagesbereich des Zeitraums einer Wertfrage (`askValuePeriod`). */
+export function valueDayRange(q: AskQuery): { start: string; end: string } | null {
+  if (q.year == null) return null
+  if (q.month != null) return monthOfYearRange(q.year, q.month)
+  if (q.season != null) return seasonRange(q.season, q.year)
+  return { start: `${q.year}-01-01`, end: `${q.year}-12-31` }
+}
+
+/**
+ * Antwort aus der Tagesreihe: je Station der extremste Tag in Fragerichtung
+ * (wärmste Nacht = höchstes Tagesminimum), darüber die extremste Station.
+ * `day` ist gesetzt — die Antwort ist tagesgenau, es gibt nichts
+ * nachzuschlagen.
+ */
+export function answerFromDailySeries(
+  q: AskQuery,
+  series: { timestamps: string[]; byStation: Record<number, (number | null)[]> } | null,
+  ids: number[],
+  stationName: (id: number) => string,
+  areaLabel: string,
+): AskAnswer | null {
+  if (!series) return null
+  const spec = getAtParameter(q.param)
+  const better = (a: number, b: number) => (q.extreme === 'max' ? a > b : a < b)
+  const perStation: { id: number; v: number; day: string; ties: number }[] = []
+  for (const id of ids) {
+    const vals = series.byStation[id]
+    if (!vals) continue
+    let best: { v: number; i: number } | null = null
+    let ties = 0
+    for (let i = 0; i < vals.length; i++) {
+      const v = vals[i]
+      if (v == null || !Number.isFinite(v)) continue
+      if (!best || better(v, best.v)) {
+        best = { v, i }
+        ties = 1
+      } else if (v === best.v) ties++
+    }
+    if (best) perStation.push({ id, v: best.v, day: series.timestamps[best.i].slice(0, 10), ties })
+  }
+  if (perStation.length === 0) return null
+  perStation.sort((a, b) => (better(a.v, b.v) ? -1 : better(b.v, a.v) ? 1 : 0))
+  const win = perStation[0]
+  const last = perStation[perStation.length - 1]
+  const nightly = q.nightly === true && q.param === 'tlmin'
+  const fmt = (v: number) => v.toFixed(1).replace('.', ',')
+  const single = q.area === 'station' || perStation.length === 1
+  return {
+    value: win.v,
+    unit: spec.unit,
+    when: formatRecordWhen(win.day, nightly),
+    day: win.day,
+    year: q.year ?? undefined,
+    what: `${superlativeText(q.param, q.extreme, spec.label, nightly)} ${single ? '' : areaIn(areaLabel) + ' '}– ${valuePeriodLabel(q)}`.replace(/\s+/g, ' ').trim(),
+    ...(q.area === 'station' ? {} : { where: stationName(win.id), whereId: win.id }),
+    note: [
+      win.ties > 1 ? `Derselbe Wert wurde an dieser Station an ${win.ties} Tagen gemessen, genannt ist der erste.` : null,
+      single
+        ? null
+        : `Das ist der extremste Wert von ${perStation.length} Stationen; am wenigsten extrem war dieser Wert ` +
+          `an der Station ${stationName(last.id)} mit ${fmt(last.v)} ${spec.unit}.`,
+      'Aus der Tagesreihe des Zeitraums.',
+    ]
+      .filter(Boolean)
+      .join(' '),
   }
 }
 

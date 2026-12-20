@@ -261,6 +261,27 @@
   von Hand auf „gemessener Wert" umschaltet, bekommt als Vorgabe das letzte
   ABGESCHLOSSENE Jahr: das laufende wäre eine Teilsumme und sähe bei Kenntagen
   und Niederschlag wie ein Rekordtief aus.
+  **Die GEGENRICHTUNG einer Extremgröße im Zeitraum kommt aus der
+  TAGESREIHE** (`needsDailySeries`/`valueDayRange`/`answerFromDailySeries`,
+  seit 2026-12-20). Der Zeitraumwert von `tlmin` ist die KÄLTESTE Nacht, der
+  von `tlmax` der WÄRMSTE Tag — „wärmste Nacht in Salzburg 2024" bzw.
+  „kältester Tag im Jänner 2024" stecken darin nicht. **Vorher war das falsch
+  und nicht nur leer**: `answerFromPeriod` wählte mit „max" einfach die
+  Station mit dem höchsten Jahresminimum und beschriftete sie als „wärmste
+  Nacht" — Salzburg 2024 antwortete mit −8,7 °C (Freisaal, 19./20. Jänner),
+  also mit der kältesten Nacht der wärmeren Station (gemeldet 2026-12-20).
+  Jetzt holt die Frage `klima-v2-1d` über ALLE Stationen und den Zeitraum in
+  EINEM Bulk-Abruf (gemessen: 513 Stationen × 366 Tage = 1 MB, 4 s; ein
+  Cache-Eintrag für jedes Gebiet, abgeschlossene Zeiträume für immer, ein
+  laufender endet gestern und verfällt nach 6 h), sucht je Station den
+  extremsten Tag in Fragerichtung und darüber die extremste Station —
+  tagesgenau, bei der Nacht als Spanne „vom … auf den …". Gegenprobe gegen
+  die Rohdaten: Salzburg 2024 → 20,0 °C Freisaal, Nacht 29./30. Juni.
+  Der Zeitraumwert wird dann NICHT zusätzlich geholt. Nur Österreich: die
+  DWD-Tagesreihen gibt es im Browser nicht (kein CORS) — dort bleibt bei einer
+  Nachtfrage die Erklärung (`directionNote(…, period)`), und ohne Nacht wird
+  der Zeitraumwert ehrlich als „höchster/tiefster Stationswert" benannt statt
+  als Superlativ.
   **Kenntage stehen in `PARAM_WORDS` VOR ihrer Rohgröße**, und das ist eine
   Reihenfolgeregel, keine Kosmetik: die Suche nimmt den ersten Treffer, und
   „niederschlagstage" ENTHÄLT „niederschlag" (die Kompositum-Regel greift ab
