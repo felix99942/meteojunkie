@@ -63,3 +63,10 @@ public/sat-tiles/
 
 # Qwen Code (lokal, Sitzungsdaten)
 .qwen/
+
+# Geheimnisse (API-Schlüssel): lokal für wrangler dev bzw. Node, nie committen
+.dev.vars
+.dev.vars.*
+.env
+.env.*
+!.env.example
